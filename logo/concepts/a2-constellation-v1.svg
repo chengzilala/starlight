@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">星河圣诞树 logo 概念 A2 — 星聚成树（4 行）</title>
+  <path fill="#000" d="M128 22 Q134 44 156 50 Q134 56 128 78 Q122 56 100 50 Q122 44 128 22 Z"/>
+  <circle cx="102" cy="112" r="14" fill="#000"/>
+  <circle cx="154" cy="112" r="14" fill="#000"/>
+  <circle cx="76" cy="160" r="14" fill="#000"/>
+  <circle cx="128" cy="160" r="14" fill="#000"/>
+  <circle cx="180" cy="160" r="14" fill="#000"/>
+  <circle cx="50" cy="208" r="14" fill="#000"/>
+  <circle cx="102" cy="208" r="14" fill="#000"/>
+  <circle cx="154" cy="208" r="14" fill="#000"/>
+  <circle cx="206" cy="208" r="14" fill="#000"/>
+</svg>

@@ -1,0 +1,44 @@
+{
+  "brand": "星河圣诞树",
+  "deck_title": "标识定稿",
+  "tagline": "星海成树",
+  "designer": "i雅俗共赏",
+  "brief": "一个纯网页的 3D 星河粒子圣诞树：每颗星是一份心愿，聚成树。深黑夜空底 + 冰蓝光，受众是在朋友圈 / 小红书刷到分享海报的人，也会出现在浏览器标签、手机桌面和海报角落。",
+  "adjectives": ["璀璨", "静谧", "浪漫", "星即树"],
+  "criteria": "成功标准：16px 下仍清晰；单色可用；远看是一棵圣诞树、近看是星光曲线；不靠渐变、阴影和特效。",
+  "nav": ["星海成树", "点亮心愿", "生成海报"],
+  "brand_color": "#B7E4FF",
+  "tile_color": "#030714",
+  "greyscale": false,
+  "final": true,
+  "mockups": ["app-icon", "favicon-tab", "website", "social", "sticker", "badge"],
+  "concepts": [
+    {
+      "name": "一星成树",
+      "symbol": "../master/startree-symbol-ink.svg",
+      "lockup": "../master/startree-horizontal-ink.svg",
+      "stacked": "../master/startree-stacked-ink.svg",
+      "avatar": "../master/startree-symbol-ink.svg",
+      "symbol_on_tile": "../master/startree-symbol.svg",
+      "stacked_on_tile": "../master/startree-stacked-dark.svg",
+      "lockup_on_tile": "../master/startree-horizontal-dark.svg",
+      "symbol_on_dark": "../master/startree-symbol.svg",
+      "lockup_on_dark": "../master/startree-horizontal-dark.svg",
+      "stacked_on_dark": "../master/startree-stacked-dark.svg",
+      "idea": "一颗四芒星向下舒展出枝层与树干：星就是树，树就是星。",
+      "rationale": [
+        "上段两条弧线取自四芒星的臂 —— 远看是树，近看是星",
+        "实心单形，16px 下仍是一棵清楚的树；单色可印",
+        "符号 256 网格：顶点 16、树基 212、树干宽 24，一桠一凹都是对称圆弧",
+        "字标「星河圣诞树」用宋体黑转曲（0.07em 字距），衬线给星夜一点诗意"
+      ]
+    }
+  ],
+  "recommendation": "「一星成树」作为星河圣诞树的标识：冰蓝星海 + 星白字标落在星夜墨蓝上；浅底换墨蓝单色版。它与署名「i雅俗共赏 · 星海成树」讲的是同一件事 —— 星聚成树。",
+  "next_steps": [
+    "网页图标：用 symbol/favicon.svg（含 favicon.ico 与整套 web 图标）",
+    "浅底用墨版、深底用冰蓝 / 反白版；小尺寸用 favicon 小裁剪版",
+    "字标基于系统宋体转曲，如用于商标注册，建议重绘或换用授权字体",
+    "建议做一次商标近似检索；本稿未做商标风险排查"
+  ]
+}

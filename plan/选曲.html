@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>星河圣诞树 · 选曲勾选</title>
+<style>
+  :root {
+    --bg-top: #030714;
+    --bg-mid: #08152e;
+    --bg-bot: #02050d;
+    --glass: rgba(8, 16, 34, 0.55);
+    --glass-border: rgba(190, 224, 255, 0.18);
+    --text-main: #eef5ff;
+    --text-sub: rgba(214, 232, 255, 0.62);
+    --accent: #b7e4ff;
+    --accent-2: #8fd0ff;
+    --champagne: #e6c98a;
+    --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1px 1px at 12% 18%, rgba(255,255,255,.7), transparent 100%),
+      radial-gradient(1px 1px at 78% 8%, rgba(200,230,255,.8), transparent 100%),
+      radial-gradient(1.5px 1.5px at 32% 62%, rgba(255,255,255,.55), transparent 100%),
+      radial-gradient(1px 1px at 88% 46%, rgba(180,220,255,.7), transparent 100%),
+      radial-gradient(1px 1px at 55% 30%, rgba(255,255,255,.45), transparent 100%),
+      radial-gradient(ellipse at 50% 12%, var(--bg-mid) 0%, var(--bg-top) 55%, var(--bg-bot) 100%);
+    background-attachment: fixed;
+    color: var(--text-main);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 124px;
+  }
+  .page-head {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 38px 20px 10px;
+    text-align: center;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    background: linear-gradient(90deg, #fff, var(--accent), #fff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 24px rgba(155, 215, 255, 0.35);
+  }
+  .page-head p {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--text-sub);
+    letter-spacing: .6px;
+  }
+  .page-head .tip {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--glass-border);
+    background: rgba(8, 16, 34, .45);
+    font-size: 12px;
+    color: var(--text-sub);
+  }
+  main { max-width: 1080px; margin: 0 auto; padding: 12px 16px 0; }
+  .group-title {
+    margin: 26px 4px 10px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    color: var(--accent);
+  }
+  .group-title span { color: var(--text-sub); font-weight: 400; margin-left: 6px; letter-spacing: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  .item {
+    position: relative;
+    display: flex;
+    gap: 11px;
+    padding: 12px 13px;
+    border-radius: 14px;
+    border: 1px solid var(--glass-border);
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+    transition: border-color .18s ease, background .18s ease, transform .18s ease;
+    cursor: pointer;
+  }
+  .item:hover { border-color: rgba(190, 224, 255, 0.38); transform: translateY(-1px); }
+  .item:has(input:checked) {
+    border-color: rgba(183, 228, 255, 0.78);
+    background: rgba(24, 52, 92, 0.62);
+    box-shadow: 0 0 0 1px rgba(183, 228, 255, 0.25), 0 6px 22px rgba(80, 160, 255, 0.14);
+  }
+  .item input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tick {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(190, 224, 255, 0.45);
+    background: rgba(4, 10, 22, 0.6);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .15s ease;
+  }
+  .tick::after {
+    content: "✓";
+    font-size: 13px;
+    font-weight: 700;
+    color: #04101f;
+    opacity: 0;
+    transform: scale(.6);
+    transition: all .15s ease;
+  }
+  .item input:checked + .tick {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 12px rgba(183, 228, 255, 0.55);
+  }
+  .item input:checked + .tick::after { opacity: 1; transform: scale(1); }
+  .item input:focus-visible + .tick { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .item-body { flex: 1; min-width: 0; }
+  .item-head { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .num {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--champagne);
+    letter-spacing: .5px;
+  }
+  .item-title { font-size: 14px; font-weight: 600; line-height: 1.35; }
+  .who { display: block; font-size: 11.5px; color: var(--text-sub); margin-top: 2px; }
+  .note { display: block; font-size: 12px; color: rgba(214, 232, 255, 0.8); line-height: 1.5; margin-top: 5px; }
+  .item-body { display: block; }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .links a {
+    font-size: 11px;
+    color: var(--accent);
+    text-decoration: none;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(183, 228, 255, 0.28);
+    background: rgba(183, 228, 255, 0.07);
+  }
+  .links a:hover { background: rgba(183, 228, 255, 0.18); }
+
+  /* 底部吸底确认条 */
+  .bar {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 20;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(3, 7, 20, 0.1), rgba(3, 7, 20, 0.92) 38%);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid var(--glass-border);
+  }
+  .bar-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .count { font-size: 13px; color: var(--text-main); white-space: nowrap; }
+  .count b { color: var(--accent); font-size: 16px; }
+  .chips { flex: 1; min-width: 120px; display: flex; flex-wrap: wrap; gap: 5px; max-height: 48px; overflow: auto; }
+  .chip {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: #04101f;
+    background: var(--accent);
+    font-weight: 700;
+  }
+  .chips .empty { font-size: 12px; color: var(--text-sub); }
+  .btn {
+    font-family: inherit;
+    font-size: 13px;
+    border-radius: 999px;
+    padding: 10px 18px;
+    border: 1px solid var(--glass-border);
+    background: rgba(8, 16, 34, 0.6);
+    color: var(--text-main);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s ease;
+  }
+  .btn:hover { border-color: rgba(190, 224, 255, 0.45); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-main {
+    background: linear-gradient(135deg, #d7efff, #9fd8ff);
+    color: #04101f;
+    border-color: transparent;
+    font-weight: 700;
+    box-shadow: 0 4px 20px rgba(143, 208, 255, 0.32);
+  }
+  .btn-main:hover { filter: brightness(1.06); }
+
+  /* 确认弹层 */
+  .mask {
+    position: fixed; inset: 0; z-index: 40;
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 20px;
+    background: rgba(2, 5, 13, 0.72);
+    backdrop-filter: blur(8px);
+  }
+  .mask.show { display: flex; }
+  .dlg {
+    width: min(560px, 100%);
+    border-radius: 18px;
+    border: 1px solid var(--glass-border);
+    background: rgba(9, 18, 38, 0.94);
+    padding: 22px 22px 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+  .dlg h2 { margin: 0 0 6px; font-size: 18px; letter-spacing: 1px; }
+  .dlg p { margin: 0 0 12px; font-size: 12.5px; color: var(--text-sub); line-height: 1.6; }
+  .result {
+    width: 100%;
+    min-height: 112px;
+    resize: vertical;
+    border-radius: 12px;
+    border: 1px solid var(--glass-border);
+    background: rgba(3, 8, 18, 0.8);
+    color: var(--text-main);
+    padding: 11px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .toast {
+    position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%);
+    z-index: 50;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: rgba(9, 18, 38, 0.95);
+    border: 1px solid var(--glass-border);
+    font-size: 12.5px;
+    color: var(--accent);
+    opacity: 0; pointer-events: none;
+    transition: opacity .25s ease;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 520px) {
+    .page-head h1 { font-size: 21px; letter-spacing: 2px; }
+    .grid { grid-template-columns: 1fr; }
+    .btn { padding: 9px 13px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>星河圣诞树 · 选曲勾选</h1>
+  <p>勾选想放进「音乐」菜单的圣诞古典曲目（共 52 首，可跨组多选）</p>
+  <div class="tip">勾好 → 点底部「✓ 就选这些，放进星海」→ 回来跟我说一声「选好了」</div>
+</header>
+
+<main id="list" aria-live="polite"></main>
+
+<div class="bar">
+  <div class="bar-inner">
+    <div class="count">已选 <b id="count">0</b> 首</div>
+    <div class="chips" id="chips"><span class="empty">还没勾选</span></div>
+    <button class="btn" id="clearBtn" type="button">清空</button>
+    <button class="btn btn-main" id="confirmBtn" type="button" disabled>✓ 就选这些，放进星海</button>
+  </div>
+</div>
+
+<div class="mask" id="mask" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+  <div class="dlg">
+    <h2 id="dlgTitle">已确认选曲 ✓</h2>
+    <p>结果已复制到剪贴板，并下载了一份 <code>星河圣诞树-选曲结果.txt</code> 到「下载」文件夹。<br>回到对话里说一声「选好了」即可，我会按这份清单把音乐放进站点。</p>
+    <textarea class="result" id="resultBox" readonly></textarea>
+    <div class="dlg-actions">
+      <button class="btn" id="copyBtn" type="button">再复制一次</button>
+      <button class="btn" id="downloadBtn" type="button">重新下载结果</button>
+      <button class="btn btn-main" id="closeDlgBtn" type="button">好，我去说一声</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* 曲目数据：与 plan/圣诞古典音乐候选清单.md 的编号一一对应 */
+const GROUPS = [
+  ["A", "一、最「圣诞」的巴洛克协奏曲"],
+  ["B", "二、圣诞清唱剧与宗教合唱"],
+  ["C", "三、古典 / 浪漫时期的圣诞与冬日"],
+  ["D", "四、20 世纪合唱（圣诞音乐会常客）"],
+  ["E", "五、经典圣诞颂歌的经典合唱版"],
+  ["F", "六、冬日氛围（非宗教，但很搭星空）"]
+];
+const ITEMS = [
+  { n: 1, g: "A", t: "圣诞协奏曲 Op.6 No.8", w: "科雷利 · 1690", d: "题词就是「为圣诞夜而作」；末乐章田园曲最经典，推荐做默认背景", l: [["YouTube 直链", "https://www.youtube.com/watch?v=DV5hkE_D_q4"], ["B 站", "https://www.bilibili.com/video/av57451871/"]] },
+  { n: 2, g: "A", t: "圣诞协奏曲 Op.1 No.8", w: "洛卡泰利 · 1721", d: "科雷利同路子，更轻盈；适合安静段落", l: [["搜索", "https://www.youtube.com/results?search_query=Locatelli+Christmas+Concerto+Op+1+No+8"]] },
+  { n: 3, g: "A", t: "圣诞田园协奏曲 Op.8 No.6", w: "托雷利 · 1709", d: "牧羊人田园风，温柔古朴", l: [["搜索", "https://www.youtube.com/results?search_query=Torelli+Christmas+Concerto+Op+8+No+6"]] },
+  { n: 4, g: "A", t: "圣诞协奏曲 Op.3 No.12", w: "曼弗雷迪尼 · 1718", d: "短小圆润，适合循环播放", l: [["搜索", "https://www.youtube.com/results?search_query=Manfredini+Christmas+Concerto+Op+3+No+12"]] },
+  { n: 5, g: "A", t: "《四季》之《冬》RV 297", w: "维瓦尔第 · 1725", d: "冰与风雪的画面感", l: [["YouTube 直链", "https://www.youtube.com/watch?v=ZPdk5GaIDjo"], ["B 站", "https://www.bilibili.com/video/BV1JJ411d7be/"]] },
+  { n: 6, g: "B", t: "圣诞清唱剧 BWV 248", w: "巴赫 · 1734", d: "巴洛克圣诞音乐代表；六部康塔塔，开场合唱最辉煌", l: [["YouTube 全剧", "https://www.youtube.com/watch?v=VVeluHdzcBY"], ["B 站", "https://www.bilibili.com/video/BV1yx411M7E5/"]] },
+  { n: 7, g: "B", t: "圣母颂 Magnificat BWV 243", w: "巴赫 · 1723/1733", d: "明亮神圣，原本用于圣诞晚祷", l: [["搜索", "https://www.youtube.com/results?search_query=Bach+Magnificat+BWV+243"]] },
+  { n: 8, g: "B", t: "清唱剧《弥赛亚》HWV 56", w: "亨德尔 · 1741", d: "选段：For unto us / Pifa 田园曲 / 哈利路亚", l: [["哈利路亚", "https://www.youtube.com/watch?v=usfiAsWR4qU"], ["全剧", "https://www.youtube.com/watch?v=v_mZ6GYh2ls"], ["B 站", "https://www.bilibili.com/video/BV1oW411b7Wm/"]] },
+  { n: 9, g: "B", t: "荣耀经 RV 589", w: "维瓦尔第 · 约 1715", d: "开场合唱明亮欢快，冬日阳光感", l: [["搜索", "https://www.youtube.com/results?search_query=Vivaldi+Gloria+RV+589"]] },
+  { n: 10, g: "B", t: "子夜弥撒 Messe de minuit H.9", w: "夏庞蒂埃 · 1694", d: "用法国圣诞民歌写成的弥撒，圣诞味极浓", l: [["YouTube 直链", "https://www.youtube.com/watch?v=hFhoFZ1iRpA"]] },
+  { n: 11, g: "B", t: "圣诞故事 SWV 435", w: "许茨 · 1664", d: "早期巴洛克圣诞叙事，古朴", l: [["搜索", "https://www.youtube.com/results?search_query=Schutz+Christmas+Story+SWV+435"]] },
+  { n: 12, g: "B", t: "圣婴降生 Das neugeborne Kindelein", w: "布克斯特胡德", d: "温柔的小型圣诞康塔塔", l: [["搜索", "https://www.youtube.com/results?search_query=Buxtehude+Das+neugeborne+Kindelein"]] },
+  { n: 13, g: "B", t: "一朵玫瑰绽放 Es ist ein Ros entsprungen", w: "普拉托里乌斯 · 1609", d: "经典圣诞赞美诗，合唱 / 铜管皆可", l: [["搜索", "https://www.youtube.com/results?search_query=Praetorius+Es+ist+ein+Ros+entsprungen"]] },
+  { n: 14, g: "B", t: "圣诞颂歌集 Nouveau livre de Noëls", w: "达坎 · 1757", d: "法国管风琴圣诞曲，空灵", l: [["搜索", "https://www.youtube.com/results?search_query=Daquin+Nouveau+livre+de+Noels"]] },
+  { n: 15, g: "B", t: "以甜美欢呼 In dulci jubilo BWV 729", w: "巴赫", d: "管风琴圣诞名曲，华丽", l: [["搜索", "https://www.youtube.com/results?search_query=Bach+In+dulci+jubilo+BWV+729"]] },
+  { n: 16, g: "C", t: "芭蕾《胡桃夹子》Op.71", w: "柴可夫斯基 · 1892", d: "圣诞必听；《雪花圆舞曲》《花之圆舞曲》《糖梅仙子》", l: [["YouTube 全剧", "https://www.youtube.com/watch?v=xtLoaMfinbU"], ["B 站组曲", "https://www.bilibili.com/video/BV1P7SoYaEdW/"]] },
+  { n: 17, g: "C", t: "《四季》之《十二月·圣诞》Op.37a", w: "柴可夫斯基 · 1876", d: "钢琴独奏，安静雪夜感", l: [["YouTube 直链", "https://www.youtube.com/watch?v=3qBpxQ1pbvk"]] },
+  { n: 18, g: "C", t: "《雪姑娘》配乐 Op.12", w: "柴可夫斯基 · 1873", d: "俄罗斯冬日童话配乐", l: [["搜索", "https://www.youtube.com/results?search_query=Tchaikovsky+The+Snow+Maiden+incidental+music"]] },
+  { n: 19, g: "C", t: "歌剧 / 组曲《圣诞前夜》", w: "里姆斯基-科萨科夫 · 1895", d: "俄罗斯圣诞童话，色彩浓烈", l: [["搜索", "https://www.youtube.com/results?search_query=Rimsky-Korsakov+Christmas+Eve+suite"]] },
+  { n: 20, g: "C", t: "圣诞树组曲 S.186（12 首钢琴小品）", w: "李斯特 · 1873–76", d: "安静、适合当背景", l: [["搜索", "https://www.youtube.com/results?search_query=Liszt+Weihnachtsbaum+Christmas+Tree+Suite"]] },
+  { n: 21, g: "C", t: "清唱剧《基督的童年》Op.25", w: "柏辽兹 · 1854", d: "圣诞故事，温暖叙事", l: [["搜索", "https://www.youtube.com/results?search_query=Berlioz+L+Enfance+du+Christ"]] },
+  { n: 22, g: "C", t: "圣诞清唱剧 Op.12", w: "圣-桑 · 1858", d: "竖琴 + 弦乐 + 合唱，精致", l: [["YouTube 直链", "https://www.youtube.com/watch?v=FY_dTTFOfgY"]] },
+  { n: 23, g: "C", t: "圣诞康塔塔 Une cantate de Noël", w: "奥涅格 · 1953", d: "20 世纪合唱，庄严又现代", l: [["搜索", "https://www.youtube.com/results?search_query=Honegger+Une+cantate+de+Noel"]] },
+  { n: 24, g: "C", t: "《基日中尉》之《三套车》Troika", w: "普罗科菲耶夫 · 1934", d: "雪橇飞驰感，轻快", l: [["搜索", "https://www.youtube.com/results?search_query=Prokofiev+Troika+Lieutenant+Kije"]] },
+  { n: 25, g: "C", t: "德国舞曲《雪橇》K.605 No.3", w: "莫扎特 · 1791", d: "古典小曲，雪橇铃声响", l: [["搜索", "https://www.youtube.com/results?search_query=Mozart+German+Dance+K+605+No+3+Sleigh+Ride"]] },
+  { n: 26, g: "C", t: "雪橇行 Sleigh Ride（Winter Night）", w: "戴留斯 · 1888", d: "英国冬日音诗", l: [["搜索", "https://www.youtube.com/results?search_query=Delius+Sleigh+Ride"]] },
+  { n: 27, g: "C", t: "雪橇行 Sleigh Ride", w: "勒鲁瓦·安德森 · 1948", d: "圣诞轻古典名曲，欢快", l: [["YouTube 直链", "https://www.youtube.com/watch?v=FOq9wLlVz2o"]] },
+  { n: 28, g: "C", t: "歌剧《糖果屋》", w: "洪佩尔丁克 · 1893", d: "圣诞季童话歌剧，《晚祷》最著名", l: [["搜索", "https://www.youtube.com/results?search_query=Humperdinck+Hansel+und+Gretel+Abendsegen"]] },
+  { n: 29, g: "C", t: "歌剧《阿马尔与夜访者》", w: "梅诺蒂 · 1951", d: "专为圣诞写的英语歌剧", l: [["YouTube 直链", "https://www.youtube.com/watch?v=vKvnIccMG78"]] },
+  { n: 30, g: "C", t: "《三幅波提切利画》之《东方三博士的朝拜》", w: "雷斯庇基 · 1927", d: "神秘东方色彩", l: [["搜索", "https://www.youtube.com/results?search_query=Respighi+Trittico+Botticelliano+Adoration+of+the+Magi"]] },
+  { n: 31, g: "C", t: "芭蕾《四季》之《冬》", w: "格拉祖诺夫 · 1899", d: "冬日芭蕾感", l: [["搜索", "https://www.youtube.com/results?search_query=Glazunov+The+Seasons+Winter"]] },
+  { n: 32, g: "D", t: "圣诞颂歌仪式 A Ceremony of Carols Op.28", w: "布里顿 · 1942", d: "童声 + 竖琴，晶莹，最搭星海", l: [["YouTube 直链", "https://www.youtube.com/watch?v=y1QWk5Qi5cQ"]] },
+  { n: 33, g: "D", t: "善意的人们 Men of Goodwill", w: "布里顿 · 1961", d: "圣诞康塔塔", l: [["搜索", "https://www.youtube.com/results?search_query=Britten+Men+of+Goodwill"]] },
+  { n: 34, g: "D", t: "圣诞颂歌幻想曲", w: "沃恩·威廉斯 · 1912", d: "英国合唱传统，温暖", l: [["搜索", "https://www.youtube.com/results?search_query=Vaughan+Williams+Fantasia+on+Christmas+Carols"]] },
+  { n: 35, g: "D", t: "在寒风凛冽的严冬 In the Bleak Midwinter", w: "霍尔斯特 · 1906", d: "静谧的经典圣诞颂歌", l: [["搜索", "https://www.youtube.com/results?search_query=Holst+In+the+Bleak+Midwinter"]] },
+  { n: 36, g: "D", t: "圣诞四首经文歌 Quatre motets pour le temps de Noël", w: "普朗克 · 1951–52", d: "20 世纪法国合唱，神秘", l: [["搜索", "https://www.youtube.com/results?search_query=Poulenc+Quatre+motets+pour+le+temps+de+Noel"]] },
+  { n: 37, g: "D", t: "O magnum mysterium", w: "劳里森 · 1994", d: "极美、空灵，星空感最强", l: [["YouTube 直链", "https://www.youtube.com/watch?v=tZ-nuU-hda8"]] },
+  { n: 38, g: "D", t: "羔羊 The Lamb", w: "塔文纳 · 1982", d: "极简圣咏，透明", l: [["搜索", "https://www.youtube.com/results?search_query=Tavener+The+Lamb"]] },
+  { n: 39, g: "D", t: "金色之光 Lux Aurumque", w: "惠特克 · 2000", d: "现代人声的星空感", l: [["搜索", "https://www.youtube.com/results?search_query=Whitacre+Lux+Aurumque"]] },
+  { n: 40, g: "D", t: "圣母颂 Magnificat", w: "帕特 · 1989", d: "极简钟声感", l: [["搜索", "https://www.youtube.com/results?search_query=Arvo+Part+Magnificat"]] },
+  { n: 41, g: "E", t: "平安夜 Silent Night", w: "格鲁伯 · 1818", d: "最熟悉的圣诞旋律；国王歌手版很干净", l: [["B 站直链", "https://www.bilibili.com/video/BV14aqdBbEky/"]] },
+  { n: 42, g: "E", t: "圣善夜 O Holy Night", w: "亚当 · 1847", d: "高音咏叹感，适合高潮", l: [["搜索", "https://www.youtube.com/results?search_query=O+Holy+Night+classical"]] },
+  { n: 43, g: "E", t: "听啊天使高声唱 Hark! The Herald Angels Sing", w: "门德尔松 · 1840", d: "辉煌大合唱", l: [["搜索", "https://www.youtube.com/results?search_query=Hark+The+Herald+Angels+Sing+choir"]] },
+  { n: 44, g: "E", t: "在寒风凛冽的严冬 In the Bleak Midwinter", w: "霍尔斯特 · 1906", d: "静谧（与 #35 二选一）", l: [["搜索", "https://www.youtube.com/results?search_query=In+the+Bleak+Midwinter+choir"]] },
+  { n: 45, g: "E", t: "普世欢腾 Joy to the World", w: "梅森 · 1839", d: "欢腾喜庆", l: [["搜索", "https://www.youtube.com/results?search_query=Joy+to+the+World+choir"]] },
+  { n: 46, g: "E", t: "以马内利恳求降临 O Come, O Come, Emmanuel", w: "9 世纪 / 1851", d: "降临期庄严感", l: [["搜索", "https://www.youtube.com/results?search_query=O+Come+O+Come+Emmanuel+choir"]] },
+  { n: 47, g: "E", t: "考文垂颂歌 Coventry Carol", w: "16 世纪", d: "古雅的摇篮曲", l: [["搜索", "https://www.youtube.com/results?search_query=Coventry+Carol+choir"]] },
+  { n: 48, g: "E", t: "欢欣 Gaudete", w: "1582", d: "活泼的拉丁圣诞颂歌", l: [["搜索", "https://www.youtube.com/results?search_query=Gaudete+choir"]] },
+  { n: 49, g: "E", t: "第一支圣诞颂歌 The First Noel", w: "传统 · 1833", d: "传统颂歌，朴素温暖", l: [["搜索", "https://www.youtube.com/results?search_query=The+First+Noel+choir"]] },
+  { n: 50, g: "F", t: "《暴风雪》圆舞曲", w: "斯维里多夫 · 1975", d: "俄式雪夜华尔兹，画面感强", l: [["YouTube 直链", "https://www.youtube.com/watch?v=l_QqEab8fgI"]] },
+  { n: 51, g: "F", t: "溜冰圆舞曲 Op.183", w: "瓦尔德退费尔 · 1882", d: "冰场圆舞曲，轻快", l: [["搜索", "https://www.youtube.com/results?search_query=Waldteufel+Skaters+Waltz"]] },
+  { n: 52, g: "F", t: "雪上足迹 Des pas sur la neige", w: "德彪西 · 1910", d: "极静的雪夜钢琴", l: [["搜索", "https://www.youtube.com/results?search_query=Debussy+Des+pas+sur+la+neige"]] },
+];
+
+const STORE_KEY = "xinghe-music-selection-v1";
+const listEl = document.getElementById("list");
+const countEl = document.getElementById("count");
+const chipsEl = document.getElementById("chips");
+const clearBtn = document.getElementById("clearBtn");
+const confirmBtn = document.getElementById("confirmBtn");
+const mask = document.getElementById("mask");
+const resultBox = document.getElementById("resultBox");
+const copyBtn = document.getElementById("copyBtn");
+const downloadBtn = document.getElementById("downloadBtn");
+const closeDlgBtn = document.getElementById("closeDlgBtn");
+const toastEl = document.getElementById("toast");
+
+let selected = load();
+let toastTimer = 0;
+
+function load() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
+    return new Set(arr.filter((n) => ITEMS.some((i) => i.n === n)));
+  } catch (e) {
+    return new Set();
+  }
+}
+function save() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify([...selected].sort((a, b) => a - b))); } catch (e) {}
+}
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2000);
+}
+
+function render() {
+  GROUPS.forEach(([g, title]) => {
+    const groupItems = ITEMS.filter((i) => i.g === g);
+    const h = document.createElement("h2");
+    h.className = "group-title";
+    h.innerHTML = `${esc(title)}<span>${groupItems.length} 首</span>`;
+    listEl.appendChild(h);
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    groupItems.forEach((i) => {
+      const label = document.createElement("label");
+      label.className = "item";
+      label.innerHTML =
+        '<input type="checkbox" data-n="' + i.n + '"' + (selected.has(i.n) ? " checked" : "") + ' aria-label="选第 ' + i.n + ' 首" />' +
+        '<span class="tick" aria-hidden="true"></span>' +
+        '<span class="item-body">' +
+          '<span class="item-head"><span class="num">#' + String(i.n).padStart(2, "0") + '</span><span class="item-title">' + esc(i.t) + '</span></span>' +
+          '<span class="who">' + esc(i.w) + '</span>' +
+          '<span class="note">' + esc(i.d) + '</span>' +
+          '<span class="links">' + i.l.map(([t, u]) => '<a href="' + u + '" target="_blank" rel="noopener">' + esc(t) + '</a>').join("") + '</span>' +
+        '</span>';
+      label.querySelectorAll(".links a").forEach((a) => a.addEventListener("click", (e) => e.stopPropagation()));
+      label.querySelector("input").addEventListener("change", (e) => {
+        const n = Number(e.target.dataset.n);
+        if (e.target.checked) selected.add(n); else selected.delete(n);
+        save();
+        updateBar();
+      });
+      grid.appendChild(label);
+    });
+    listEl.appendChild(grid);
+  });
+}
+
+function updateBar() {
+  const nums = [...selected].sort((a, b) => a - b);
+  countEl.textContent = nums.length;
+  chipsEl.innerHTML = nums.length
+    ? nums.map((n) => '<span class="chip">#' + n + '</span>').join("")
+    : '<span class="empty">还没勾选</span>';
+  confirmBtn.disabled = nums.length === 0;
+  clearBtn.disabled = nums.length === 0;
+}
+
+function buildResult() {
+  const nums = [...selected].sort((a, b) => a - b);
+  const now = new Date();
+  const p = (x) => String(x).padStart(2, "0");
+  const stamp = now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + " " + p(now.getHours()) + ":" + p(now.getMinutes());
+  const lines = nums.map((n) => {
+    const i = ITEMS.find((x) => x.n === n);
+    return "#" + n + " " + i.t + " — " + i.w;
+  });
+  return {
+    nums,
+    text: "星河圣诞树 · 选曲结果\n时间：" + stamp + "\n\n已选（" + nums.length + " 首）：" + nums.join("、") + "\n\n" + lines.join("\n") + "\n"
+  };
+}
+
+function copyResult() {
+  resultBox.focus();
+  resultBox.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(resultBox.value).catch(() => {});
+  }
+  toast(ok ? "结果已复制" : "已选中文本，按 ⌘C 复制");
+}
+
+function downloadResult() {
+  const blob = new Blob(["\ufeff" + resultBox.value], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "星河圣诞树-选曲结果.txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+
+confirmBtn.addEventListener("click", () => {
+  if (!selected.size) return;
+  resultBox.value = buildResult().text;
+  mask.classList.add("show");
+  copyResult();
+  downloadResult();
+});
+clearBtn.addEventListener("click", () => {
+  selected.clear();
+  document.querySelectorAll('#list input[type="checkbox"]').forEach((c) => (c.checked = false));
+  save();
+  updateBar();
+  toast("已清空");
+});
+copyBtn.addEventListener("click", copyResult);
+downloadBtn.addEventListener("click", downloadResult);
+closeDlgBtn.addEventListener("click", () => mask.classList.remove("show"));
+mask.addEventListener("click", (e) => { if (e.target === mask) mask.classList.remove("show"); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") mask.classList.remove("show"); });
+
+render();
+updateBar();
+</script>
+</body>
+</html>

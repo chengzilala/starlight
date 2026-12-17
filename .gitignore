@@ -1,0 +1,19 @@
+# 避免把个人照片误提交到开源仓库
+photos/*
+!photos/manifest.json
+!photos/把你的照片拖进这里.txt
+
+.DS_Store
+Thumbs.db
+*.bak-*
+
+# 上游只读快照与根目录旧副本不入库（成品 site/ 自带所需离线库）
+/参考源/
+/vendor/
+
+# Trae 本地配置（规则/技能副本由「AI协作规划库」母本同步生成，不入库）
+.trae/
+
+# 过程截图与打包物不入库
+.screenshots/
+*.zip

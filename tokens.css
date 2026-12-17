@@ -1,0 +1,62 @@
+/* 设计语言启动包 · token 骨架（星河圣诞树）
+   冷启动：2026-12-17，三处已按「星海银钻」参考源定值：--accent / --font / --r。
+   其余值反推自 参考源/diamond-starlight-tree-main/style.css。
+   本项目当前为深色星夜单主题，浅色主题待拍板（见 DESIGN.md §2）。
+   用法：二次开发的主 CSS 顶部 @import 本文件（或直接粘 :root），所有尺度只在这里声明一次。
+   新增 token：先写进 DESIGN.md「扩展登记」，再在这里追加，两边同名同值。
+*/
+:root {
+  /* —— 三处先改的变量 —— */
+  --accent: #b7e4ff;            /* 主色：全站唯一的强调色（冰蓝） */
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Hiragino Sans GB", sans-serif;
+  --r: 16px;                    /* 容器圆角；小元件 8–12px，胶囊 999px */
+
+  /* —— 骨架（先别动）—— */
+  --wrap: 1160px;               /* 内容外框 */
+  --text: 720px;                /* 正文阅读栏 */
+  --nav-h: 68px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+
+  /* 深色星夜（默认，也是当前唯一主题） */
+  --bg: #030714;
+  --bg-2: #08152e;
+  --panel: rgba(8, 16, 34, 0.42);
+  --fg: #eef5ff;
+  --fg-2: rgba(214, 232, 255, 0.6);
+  --muted: rgba(214, 232, 255, 0.6);
+  --line: rgba(190, 224, 255, 0.18);
+  --accent-2: color-mix(in srgb, var(--accent) 82%, #000);
+  --accent-soft: rgba(165, 218, 255, 0.16);   /* 参考源已有 */
+  --title-glow: rgba(155, 215, 255, 0.45);    /* 参考源已有 */
+  --on-accent: #06101f;
+  /* 2026-12-17 审计后新增：面板内浅色描边四档（与 site/style.css 同名同值） */
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --line-mid: rgba(255, 255, 255, 0.11);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --line-faint: rgba(255, 255, 255, 0.045);
+}
+
+/* 基础重置：只保留必要项，不引入框架 */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .35s var(--ease), color .35s var(--ease);
+}
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+::selection { background: var(--accent); color: var(--on-accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}
