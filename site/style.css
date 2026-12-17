@@ -91,14 +91,6 @@ html, body {
   letter-spacing: 1.6px;
   box-shadow: 0 0 14px var(--title-glow);
 }
-.sub-title {
-  margin: 3px 0 0;
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-sub);
-  letter-spacing: 1.6px;
-}
-
 /* INTJ 星图底纹：蓝图细框 + 四角标记 + 刻度尺 + 坐标 + 星座连线 */
 .blueprint {
   position: fixed;
@@ -158,7 +150,7 @@ html, body {
   top: 50%;
   transform: translateY(-50%);
   z-index: 9;
-  width: 208px;
+  width: 236px;
   padding: 14px 15px 13px;
   border-radius: 14px;
   border: 1px solid var(--glass-border);
@@ -182,7 +174,8 @@ html, body {
 .intj-head-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex: none;
 }
 .panel-close {
   pointer-events: auto;
@@ -191,6 +184,7 @@ html, body {
   color: var(--text-sub);
   font-size: 12px;
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   padding: 2px 3px;
   transition: color .2s, transform .12s;
@@ -222,8 +216,9 @@ html, body {
 .panel-tab.hidden-tab { opacity: 0; pointer-events: none; transform: translateX(-12px); }
 .intj-file {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: 1.6px;
+  font-size: 10.5px;
+  letter-spacing: 1px;
+  white-space: nowrap;
   color: var(--text-sub);
 }
 .intj-type {

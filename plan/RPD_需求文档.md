@@ -1,6 +1,6 @@
 # 星河圣诞树 · RPD 需求文档
 
-> 版本：v0.3（2026-12-17）
+> 版本：v0.4（2026-12-17）
 > 状态：已上线运行，按新增需求迭代
 > 上游底子：`参考源/diamond-starlight-tree-main/`（MIT，Copyright (c) 2026 Mian & ShenYan）
 
