@@ -1,4 +1,4 @@
-// 星河圣诞树 · 「关于」弹层内容（说明文字与 GitHub 链接都直接改这个文件）
+// 星河圣诞树 · 「关于」弹层内容（说明文字与相关链接都直接改这个文件）
 // sections：每项一个 { heading, paragraphs[] }；links：每条外链 { label, url, note }。
 export const ABOUT = {
   title: '关于这片星海',
@@ -19,12 +19,12 @@ export const ABOUT = {
       ],
     },
   ],
-  linksTitle: 'GitHub · 开源致谢',
+  linksTitle: '相关链接 · 开源致谢',
   links: [
     {
-      label: '上游原作 · diamond-starlight-tree',
-      url: 'https://github.com/Caleb-Freya/diamond-starlight-tree',
-      note: 'MIT 开源 · Copyright (c) 2026 Mian & ShenYan',
+      label: '个人网站 · chesterlee.cn',
+      url: 'https://chesterlee.cn/index.html',
+      note: 'Chester 的个人网站',
     },
     {
       label: 'i雅俗共赏 · GitHub',
@@ -32,10 +32,29 @@ export const ABOUT = {
       note: '作者主页',
     },
     {
+      label: 'i雅俗共赏 · Gitee',
+      url: 'https://gitee.com/chengzila',
+      note: '作者主页 · 国内镜像',
+    },
+    {
+      label: '本项目源码 · GitHub',
+      url: 'https://github.com/chengzilala/starlight',
+      note: '星河圣诞树仓库',
+    },
+    {
+      label: '本项目源码 · Gitee',
+      url: 'https://gitee.com/chengzila/starlight',
+      note: '星河圣诞树仓库 · 国内镜像',
+    },
+    {
+      label: '上游原作 · diamond-starlight-tree',
+      url: 'https://github.com/Caleb-Freya/diamond-starlight-tree',
+      note: 'MIT 开源 · Copyright (c) 2026 Mian & ShenYan',
+    },
+    {
       label: 'Three.js',
       url: 'https://github.com/mrdoob/three.js',
       note: '3D 渲染库 · MIT',
     },
-    // 以后要加「本项目源码」等链接，照上面格式新增一条 { label, url, note } 即可。
   ],
 };

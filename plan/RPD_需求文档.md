@@ -35,7 +35,7 @@
 | 品牌署名 | 页面角落与海报加「i雅俗共赏」署名 | P1 |
 | 部署上线 | 静态包上传到现有腾讯云轻量站点 | P1（后置） |
 | 分享链接页 / 公共许愿墙 | 需后端存数据，本轮不做 | P2（暂缓） |
-| 关于 / 说明与 GitHub 链接 | 独立弹层展示作品说明与 GitHub 外链（上游 MIT 原作、作者 GitHub、Three.js）；内容集中在 `site/js/about.js` | P1 |
+| 关于 / 说明与相关链接 | 独立弹层展示作品说明与外链（个人网站、作者 GitHub / Gitee、本项目双仓库、上游 MIT 原作、Three.js）；内容集中在 `site/js/about.js` | P1 |
 
 ## 3 详细功能需求
 
@@ -105,8 +105,8 @@
 
 ### 3.12 关于 · 说明与 GitHub 链接（P1，2026-12-17 新增）
 - **入口**：页脚「关于 · GitHub」与控制台「ⓘ 说明与 GitHub 链接」，打开独立弹层（不占首页画面）。
-- **内容**：作品说明（这棵树是什么 / 可以怎么玩）与 GitHub 外链分组；所有文案与链接集中在 `site/js/about.js`，后续直接改这一个文件。
-- **外链**：上游原作 Caleb-Freya/diamond-starlight-tree（MIT）、作者 GitHub（chengzilala）、Three.js（MIT）；新窗口打开并带 `rel="noopener noreferrer"`。
+- **内容**：作品说明（这棵树是什么 / 可以怎么玩）与相关链接分组（个人网站 / GitHub / Gitee / 开源致谢）；所有文案与链接集中在 `site/js/about.js`，后续直接改这一个文件。
+- **外链**：个人网站 chesterlee.cn、作者 GitHub（chengzilala）/ Gitee（chengzila）、本项目双仓库（GitHub / Gitee `starlight`）、上游原作 Caleb-Freya/diamond-starlight-tree（MIT）、Three.js（MIT）；新窗口打开并带 `rel="noopener noreferrer"`。
 - **验收**：两处入口都能打开 / 关闭弹层（按钮、点遮罩、Esc）；链接可点击跳转；窄屏可滚动不溢出。
 
 ## 4 UI·UX 需求
