@@ -85,6 +85,8 @@ export const SEA_VERT = `
   uniform float uPixelRatio;
   uniform float uSeaReveal;
   uniform float uPulseR;
+  uniform float uRingR;
+  uniform float uRingA;
   uniform float uBass;
   uniform float uMid;
   uniform float uTreble;
@@ -102,7 +104,9 @@ export const SEA_VERT = `
     float bassWave = sin(aRadius * 1.35 - uTime * 3.1) * uBass * 0.48 * outerSea;
     float midWave = sin(aRadius * 1.05 - ang * 2.0 - uTime * 2.4) * uMid * 0.30 * outerSea;
     float trebleSpark = sin(aRadius * 2.4 + aPhase + uTime * 4.2) * uTreble * 0.14 * outerSea;
-    pos.y += baseRipple + bassWave + midWave + trebleSpark;
+    // 节拍强拍时从树底向外扩散一圈星河涟漪
+    float ringWave = exp(-pow((aRadius - uRingR) * 0.5, 2.0)) * uRingA * outerSea;
+    pos.y += baseRipple + bassWave + midWave + trebleSpark + ringWave * 0.5;
 
     // 银河由中心漩涡慢慢旋转绽开，前锋带一抹银白苏醒柔光
     float revealEdge = uSeaReveal * 28.5;
@@ -116,12 +120,12 @@ export const SEA_VERT = `
     float centerHollow = smoothstep(0.55, 1.65, aRadius);
     float pulse = exp(-pow((aRadius - uPulseR) * 0.55, 2.0)) * step(0.1, uPulseR) * step(uPulseR, 27.0);
     float twinkle = 0.65 + 0.35 * sin(uTime * 1.7 + aPhase);
-    float audioLift = outerSea * clamp((max(0.0, bassWave) * 0.65 + max(0.0, midWave) * 0.5 + uTreble * 0.35), 0.0, 0.85);
+    float audioLift = outerSea * clamp((max(0.0, bassWave) * 0.65 + max(0.0, midWave) * 0.5 + uTreble * 0.35 + ringWave * 0.9), 0.0, 0.85);
     vAudioGlow = audioLift;
 
-    vAlpha = revealed * radialFade * centerHollow * clamp((0.42 + 0.58 * aCrest) * twinkle + pulse * 0.48 + wakeGlow * 0.55 + audioLift * 0.35, 0.0, 1.0);
+    vAlpha = revealed * radialFade * centerHollow * clamp((0.42 + 0.58 * aCrest) * twinkle + pulse * 0.48 + wakeGlow * 0.55 + audioLift * 0.35 + ringWave * 0.35, 0.0, 1.0);
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    float sz = (1.95 + aCrest * 2.3 + pulse * 1.2 + wakeGlow * 1.4 + audioLift * 1.4) * uPixelRatio;
+    float sz = (1.95 + aCrest * 2.3 + pulse * 1.2 + wakeGlow * 1.4 + audioLift * 1.4 + ringWave * 2.2) * uPixelRatio;
     gl_PointSize = revealed > 0.01 ? clamp(sz * (25.0 / max(1.0, -mvPos.z)), 1.35, 5.8) : 0.0;
     gl_Position = projectionMatrix * mvPos;
   }

@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>《欢乐颂》风格试听 · 星河圣诞树</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 16px 60px;
+    background: radial-gradient(ellipse at 50% 0%, #1b1046 0%, #050318 60%, #03020c 100%);
+    color: #f2eeff;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: .04em; }
+  .hint { font-size: 13px; color: rgba(220,210,255,.65); margin: 0 0 22px; line-height: 1.6; }
+  .list { display: grid; gap: 10px; }
+  .card {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 14px; border-radius: 14px;
+    background: rgba(12, 8, 32, .55);
+    border: 1px solid rgba(205, 188, 255, .16);
+  }
+  .card.playing { border-color: #b9a2ff; box-shadow: 0 0 18px rgba(164,132,255,.35); }
+  .num { width: 26px; text-align: center; font-size: 15px; color: #b9a2ff; font-weight: 600; }
+  .meta { flex: 1; min-width: 0; }
+  .name { font-size: 15px; font-weight: 600; }
+  .desc { font-size: 12.5px; color: rgba(220,210,255,.62); margin-top: 3px; line-height: 1.5; }
+  .btn {
+    flex: none; min-width: 78px; padding: 9px 14px; border-radius: 999px; border: 0;
+    background: #b9a2ff; color: #120a2c; font-size: 13.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .card.playing .btn { background: #ff9ecb; }
+  .stop-all {
+    margin-top: 20px; padding: 9px 18px; border-radius: 999px;
+    border: 1px solid rgba(205,188,255,.35); background: transparent; color: #f2eeff;
+    font-size: 13px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>《欢乐颂》编曲风格试听</h1>
+  <p class="hint">全部为浏览器实时合成（离线、无版权录音）。前 10 首是新增钢琴版（钢琴音色已升级：多层泛音 + 琴槌触键 + 混响）；后 10 首是上一轮的版本。点任意一首播放，再点一次或点别的会切换，循环播放。选好后告诉我编号即可。</p>
+  <div class="list" id="list"></div>
+  <button class="stop-all" id="stopAll">停止播放</button>
+</div>
+<script>
+// ===== 基础音高与乐谱 =====
+const SEMITONE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+function freqOf(name) {
+  const m = /^([A-G]#?)(\d)$/.exec(name);
+  if (!m) return 440;
+  const midi = 12 * (Number(m[2]) + 1) + SEMITONE[m[1]];
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+// 《欢乐颂》主题 16 小节（C 大调 4/4）
+const THEME = [
+  { bass: 'C3', melody: [['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1]] },
+  { bass: 'G2', melody: [['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1]] },
+  { bass: 'C3', melody: [['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1]] },
+  { bass: 'G2', melody: [['E4', 1.5], ['D4', 0.5], ['D4', 2]] },
+  { bass: 'C3', melody: [['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1]] },
+  { bass: 'G2', melody: [['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1]] },
+  { bass: 'C3', melody: [['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1]] },
+  { bass: 'G2', melody: [['D4', 1.5], ['C4', 0.5], ['C4', 2]] },
+  { bass: 'G2', melody: [['D4', 1], ['D4', 1], ['E4', 1], ['C4', 1]] },
+  { bass: 'C3', melody: [['D4', 1], ['E4', 0.5], ['F4', 0.5], ['E4', 1], ['C4', 1]] },
+  { bass: 'G2', melody: [['D4', 1], ['E4', 0.5], ['F4', 0.5], ['E4', 1], ['D4', 1]] },
+  { bass: 'C3', melody: [['C4', 1], ['D4', 1], ['G3', 2]] },
+  { bass: 'C3', melody: [['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1]] },
+  { bass: 'G2', melody: [['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1]] },
+  { bass: 'C3', melody: [['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1]] },
+  { bass: 'C3', melody: [['D4', 1.5], ['C4', 0.5], ['C4', 2]] },
+];
+function chordOf(bassName) {
+  const root = freqOf(bassName);
+  return { root, third: root * 1.259921, fifth: root * 1.498307 };
+}
+
+// ===== 音频上下文（含合成混响，让钢琴更温暖）=====
+let ctx = null, master = null, timer = null, active = new Set(), token = 0, playingId = null, noiseBuf = null;
+function makeIR() {
+  const sr = ctx.sampleRate;
+  const len = Math.floor(sr * 2.4);
+  const buf = ctx.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) {
+      const x = i / len;
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - x, 3.0);
+    }
+  }
+  return buf;
+}
+function ensureCtx() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0.9;
+    const dry = ctx.createGain();
+    dry.gain.value = 0.85;
+    dry.connect(ctx.destination);
+    const conv = ctx.createConvolver();
+    conv.buffer = makeIR();
+    const wet = ctx.createGain();
+    wet.gain.value = 0.26;
+    conv.connect(wet);
+    wet.connect(ctx.destination);
+    master.connect(dry);
+    master.connect(conv);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+// 琴槌触键的极短噪声（让钢琴起音更真实）
+function hammer(when, vol) {
+  const t = Math.max(when, ctx.currentTime);
+  if (!noiseBuf) {
+    const sr = ctx.sampleRate;
+    noiseBuf = ctx.createBuffer(1, Math.floor(sr * 0.06), sr);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = 1700;
+  f.Q.value = 0.9;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+  src.connect(f);
+  f.connect(g);
+  g.connect(master);
+  src.start(t);
+  src.stop(t + 0.07);
+}
+function track(node) {
+  active.add(node);
+  node.onended = () => active.delete(node);
+}
+function oscAt(when, freq, dur, { type = 'sine', vol = 0.08, attack = 0.008, release = 0.12, detune = 0 } = {}) {
+  const t = Math.max(when, ctx.currentTime);
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  o.detune.value = detune;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
+  g.gain.setValueAtTime(Math.max(0.0002, vol), t + Math.max(attack, dur - release));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.05);
+  track(o);
+}
+function swell(when, freq, { dur = 2.2, vol = 0.05, type = 'sawtooth', cutoff = 1800, q = 0.7, attack = 0.16, release = 0.3, detunes = [0, 6] } = {}) {
+  const t = Math.max(when, ctx.currentTime);
+  const each = vol / detunes.length;
+  detunes.forEach((dt) => {
+    const o = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    o.detune.value = dt;
+    f.type = 'lowpass';
+    f.frequency.value = cutoff;
+    f.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, each), t + attack);
+    g.gain.setValueAtTime(Math.max(0.0002, each), t + Math.max(attack, dur - release));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f);
+    f.connect(g);
+    g.connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.08);
+    track(o);
+  });
+}
+// 钢琴：7 层泛音 + 高次泛音衰减更快 + 极轻失谐拍频 + 琴槌触键噪声
+function piano(when, freq, { vol = 0.085, dur = 1.2, bright = 1, pedal = 1, harmonics = 7 } = {}) {
+  const partials = [1, 0.52, 0.28, 0.16, 0.09, 0.05, 0.03].slice(0, Math.max(1, harmonics));
+  partials.forEach((base, i) => {
+    const h = i + 1;
+    const f = freq * h * (1 + 0.00035 * h * h);
+    if (f > 5000) return;
+    const amp = vol * base * Math.pow(bright, i * 0.55);
+    const pDur = Math.max(0.22, (dur * pedal) / (1 + i * 0.48));
+    oscAt(when, f, pDur, { vol: amp, attack: 0.006 + i * 0.0015, release: pDur * 0.7 });
+    if (i === 0 || i === 1) oscAt(when, f * 1.0008, pDur * 0.92, { vol: amp * 0.28, attack: 0.01, release: pDur * 0.6 });
+  });
+  hammer(when, vol * 0.22);
+}
+// 拨弦（竖琴 / 吉他感）
+function pluck(when, freq, { vol = 0.07, dur = 1.2 } = {}) {
+  oscAt(when, freq, dur, { vol, attack: 0.004, release: dur * 0.75 });
+  oscAt(when, freq * 2, dur * 0.55, { vol: vol * 0.3, attack: 0.004, release: dur * 0.4 });
+}
+// 八音盒 / 钟琴感
+function bell(when, freq, { vol = 0.075, dur = 0.9 } = {}) {
+  oscAt(when, freq, dur, { vol, attack: 0.004, release: dur * 0.72 });
+  oscAt(when, freq * 2, dur * 0.55, { type: 'triangle', vol: vol * 0.26, attack: 0.003, release: dur * 0.4 });
+  oscAt(when, freq * 3, dur * 0.3, { vol: vol * 0.1, attack: 0.003, release: dur * 0.22 });
+}
+// 管风琴：稳态泛音
+function organ(when, freq, { vol = 0.06, dur = 1.2 } = {}) {
+  [[1, 1], [2, 0.5], [3, 0.3], [4, 0.16], [6, 0.08]].forEach(([h, amp]) => {
+    if (freq * h > 4200) return;
+    const t = Math.max(when, ctx.currentTime);
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = freq * h;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol * amp), t + 0.03);
+    g.gain.setValueAtTime(Math.max(0.0002, vol * amp), t + Math.max(0.03, dur - 0.12));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+    track(o);
+  });
+}
+// 合唱「啊」感：锯齿波 + 带通共振峰
+function choir(when, freq, { vol = 0.055, dur = 1.2 } = {}) {
+  const t = Math.max(when, ctx.currentTime);
+  [0, -8, 8].forEach((dt) => {
+    const o = ctx.createOscillator();
+    const f = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = freq;
+    o.detune.value = dt;
+    f.type = 'bandpass';
+    f.frequency.value = 760;
+    f.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol / 3), t + 0.14);
+    g.gain.setValueAtTime(Math.max(0.0002, vol / 3), t + Math.max(0.14, dur * 0.72));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.14);
+    o.connect(f);
+    f.connect(g);
+    g.connect(master);
+    o.start(t);
+    o.stop(t + dur + 0.2);
+    track(o);
+  });
+  oscAt(when, freq, dur, { vol: vol * 0.45, attack: 0.12, release: dur * 0.3 });
+}
+function timpani(when, freq, { vol = 0.11 } = {}) {
+  const t = Math.max(when, ctx.currentTime);
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(freq * 1.5, t);
+  o.frequency.exponentialRampToValueAtTime(freq, t + 0.09);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  o.connect(g);
+  g.connect(master);
+  o.start(t);
+  o.stop(t + 0.6);
+  track(o);
+}
+// 通用：逐音铺旋律
+function eachMelody(when, melody, beat, fn) {
+  let off = 0;
+  for (const [note, beats] of melody) {
+    fn(freqOf(note), when + off * beat, beats * beat);
+    off += beats;
+  }
+}
+function eachMelodyName(when, melody, beat, fn) {
+  let off = 0;
+  for (const [note, beats] of melody) {
+    fn(note, freqOf(note), when + off * beat, beats);
+    off += beats;
+  }
+}
+// 求 C 大调音阶内的「下方三度」音名（用于温暖和声）
+function thirdBelowName(name) {
+  const m = /^([A-G])(\d)$/.exec(name);
+  if (!m) return name;
+  const scale = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+  let idx = scale.indexOf(m[1]);
+  if (idx < 0) return name;
+  let oct = Number(m[2]);
+  idx -= 2;
+  if (idx < 0) { idx += 7; oct -= 1; }
+  return scale[idx] + oct;
+}
+// 左手分解和弦（八分音符）
+function arp(when, bassName, beat, fn, { octave = 2, patternType = 'wide' } = {}) {
+  const { root, third, fifth } = chordOf(bassName);
+  const pat = patternType === 'wide'
+    ? [fifth, root * 2, third * 2, fifth * 2, root * octave * 2, third * 2, fifth * 2]
+    : [fifth, root * 2, third * 2, fifth * 2, root * 2, third * 2, fifth * 2];
+  pat.forEach((f, i) => fn(f, when + (0.5 + i * 0.5) * beat, beat * 1.5, i));
+}
+// ===== 播放调度 =====
+function stopAll() {
+  token++;
+  if (timer) { clearInterval(timer); timer = null; }
+  for (const o of active) { try { o.stop(); } catch { /* 已停止 */ } }
+  active.clear();
+  playingId = null;
+  renderUI();
+}
+function playVariant(v) {
+  ensureCtx();
+  if (playingId === v.id) { stopAll(); return; }
+  stopAll();
+  const myToken = ++token;
+  playingId = v.id;
+  renderUI();
+  const beat = 60 / v.bpm;
+  const barDur = beat * 4;
+  let idx = 0;
+  let next = ctx.currentTime + 0.14;
+  const bars = v.bars || THEME;
+  function tick() {
+    if (myToken !== token) return;
+    if (next < ctx.currentTime - 0.8) { next = ctx.currentTime + 0.1; idx = 0; }
+    while (next < ctx.currentTime + 0.4) {
+      v.render(ctx, next, bars[idx % bars.length], idx, beat);
+      idx++;
+      next += barDur;
+    }
+  }
+  tick();
+  timer = setInterval(tick, 50);
+}
+// ===== 新增 10 个钢琴独奏版本（第二轮）=====
+const PIANO_NEW = [
+  {
+    id: 'p11', name: '钢琴 · 月光慢板', desc: 'BPM 68 · 很慢、长延音、大混响，像月光下的独白', bpm: 68,
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.062, dur: beat * 4, pedal: 1.35 });
+      piano(when, root * 2, { vol: 0.036, dur: beat * 4, pedal: 1.25, harmonics: 5 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.022 * (k === 0 || k === 4 ? 1 : 0.72), dur: d * 1.4, pedal: 1.6, harmonics: 4 }), { patternType: 'wide' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        piano(t, f * 2, { vol: 0.06, dur: Math.max(0.6, d), pedal: 1.5 });
+        piano(t, f, { vol: 0.032, dur: Math.max(0.55, d), pedal: 1.4, harmonics: 5 });
+      });
+    },
+  },
+  {
+    id: 'p12', name: '钢琴 · 温暖叙事', desc: 'BPM 84 · 旋律配下方三度和声，左手分解和弦，温暖耐听', bpm: 84,
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.066, dur: beat * 4 * 0.95, pedal: 1.1 });
+      piano(when, root * 2, { vol: 0.03, dur: beat * 4 * 0.9, pedal: 1.1, harmonics: 5 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.026 * (k === 0 || k === 4 ? 1 : 0.72), dur: d, pedal: 1.2, harmonics: 5 }), { patternType: 'close' });
+      eachMelodyName(when, bar.melody, beat, (note, f, t, d) => {
+        const dur = Math.max(0.5, d * 1.75);
+        piano(t, f, { vol: 0.084, dur, pedal: 1.15 });
+        piano(t, freqOf(thirdBelowName(note)), { vol: 0.042, dur: dur * 0.95, pedal: 1.15, harmonics: 5 });
+      });
+    },
+  },
+  {
+    id: 'p13', name: '钢琴 · 古典阿尔贝蒂', desc: 'BPM 96 · 古典时期风格，左手低-高-中-高循环，清晰利落', bpm: 96,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.062, dur: beat * 3.6 });
+      const alberti = [root, fifth, third * 2, fifth, root * 2, fifth, third * 2, fifth];
+      alberti.forEach((f, k) => piano(when + (0.5 + k * 0.5) * beat, f, { vol: 0.024 * (k % 4 === 0 ? 1 : 0.78), dur: beat * 0.9, bright: 1.2, harmonics: 4 }));
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.09, dur: Math.max(0.38, d * 1.15), bright: 1.25 }));
+    },
+  },
+  {
+    id: 'p14', name: '钢琴 · 流动十六分琶音', desc: 'BPM 100 · 伴奏像溪水流动（十六分音符琶音），浪漫练习曲感', bpm: 100,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.058, dur: beat * 4 * 0.9 });
+      const flow = [root, fifth, root * 2, fifth, third * 2, fifth, root * 2, root * 2.5];
+      for (let rep = 0; rep < 2; rep++) {
+        flow.forEach((f, k) => piano(when + (rep * 2 + k * 0.25) * beat, f, { vol: 0.019 * (k % 4 === 0 ? 1 : 0.74), dur: beat * 1.4, pedal: 1.4, harmonics: 3 }));
+      }
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.082, dur: Math.max(0.45, d * 1.4), pedal: 1.2 }));
+    },
+  },
+  {
+    id: 'p15', name: '钢琴 · 四手联弹', desc: 'BPM 88 · 旋律 + 高八度 + 中音区和弦 + 低音八度，饱满厚实', bpm: 88,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.07, dur: beat * 4, pedal: 1.1 });
+      piano(when, root * 2, { vol: 0.042, dur: beat * 4, pedal: 1.05, harmonics: 5 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.028 * (k === 0 || k === 4 ? 1 : 0.72), dur: d, harmonics: 5 }), { patternType: 'close' });
+      [1, 3].forEach((b) => {
+        [third * 2, fifth * 2].forEach((f, k) => piano(when + b * beat, f, { vol: 0.022 - k * 0.005, dur: beat * 1.5, harmonics: 5 }));
+      });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        piano(t, f, { vol: 0.086, dur: Math.max(0.45, d * 1.55), pedal: 1.2 });
+        piano(t, f * 2, { vol: 0.03, dur: Math.max(0.4, d * 1.35), harmonics: 5 });
+      });
+    },
+  },
+  {
+    id: 'p16', name: '钢琴 · 高音空灵', desc: 'BPM 80 · 旋律放在高音区、轻而长延音，最梦幻的星空感', bpm: 80,
+    render(ctx, when, bar, i, beat) {
+      const { root, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.055, dur: beat * 4, pedal: 1.6 });
+      piano(when, fifth, { vol: 0.025, dur: beat * 4, pedal: 1.6, harmonics: 5 });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        piano(t, f * 2, { vol: 0.062, dur: Math.max(0.7, d * 1.6), pedal: 1.75, bright: 0.85 });
+        piano(t, f * 4, { vol: 0.016, dur: Math.max(0.5, d * 1.3), pedal: 1.5, bright: 0.7, harmonics: 4 });
+      });
+      piano(when, root * 4, { vol: 0.016, dur: beat * 4, pedal: 1.7, bright: 0.7, harmonics: 4 });
+      piano(when + 2 * beat, fifth * 4, { vol: 0.014, dur: beat * 2, pedal: 1.6, bright: 0.7, harmonics: 4 });
+    },
+  },
+  {
+    id: 'p17', name: '钢琴 · 极简留白', desc: 'BPM 72 · 只留旋律和稀疏低音，很安静，像夜里一个人弹给自己听', bpm: 72,
+    render(ctx, when, bar, i, beat) {
+      const { root, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.06, dur: beat * 4, pedal: 1.5 });
+      piano(when + 2 * beat, fifth * 2, { vol: 0.028, dur: beat * 2, pedal: 1.5, harmonics: 5 });
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.08, dur: Math.max(0.55, d * 1.8), pedal: 1.45 }));
+    },
+  },
+  {
+    id: 'p18', name: '钢琴 · 华丽加花', desc: 'BPM 92 · 旋律叠八度，每 4 小节乐句尾补一串上行华彩跑动', bpm: 92,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.066, dur: beat * 4 * 1.1, pedal: 1.15 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.026 * (k === 0 || k === 4 ? 1 : 0.72), dur: d, harmonics: 5 }), { patternType: 'close' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        piano(t, f, { vol: 0.08, dur: Math.max(0.45, d * 1.4), pedal: 1.2 });
+        piano(t, f * 2, { vol: 0.026, dur: Math.max(0.4, d * 1.2), harmonics: 5 });
+      });
+      if (i % 4 === 3) {
+        const run = [third * 2, fifth * 2, root * 4, third * 4, fifth * 4, root * 8];
+        run.forEach((f, k) => piano(when + (3 + k / 6) * beat, f, { vol: 0.045 * (1 - k * 0.06), dur: beat * 0.9, pedal: 1.3, harmonics: 5 }));
+      }
+    },
+  },
+  {
+    id: 'p19', name: '钢琴 · 两遍递进', desc: 'BPM 84 · 主题弹两遍：第一遍轻而稀，第二遍加八度与满琶音（完整 32 小节）', bpm: 84,
+    bars: THEME.concat(THEME),
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      const second = i >= THEME.length;
+      const lift = second ? 1 : 0.72;
+      piano(when, root, { vol: 0.066 * lift, dur: beat * 4 * 1.05, pedal: 1.15 });
+      if (second) piano(when, root * 2, { vol: 0.034, dur: beat * 4, pedal: 1.1, harmonics: 5 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.025 * lift * (k === 0 || k === 4 ? 1 : 0.72), dur: d, harmonics: 5 }), { patternType: 'close' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        piano(t, f, { vol: 0.082 * lift, dur: Math.max(0.45, d * 1.55), pedal: 1.2 });
+        if (second) piano(t, f * 2, { vol: 0.026, dur: Math.max(0.4, d * 1.3), harmonics: 5 });
+      });
+    },
+  },
+  {
+    id: 'p20', name: '钢琴 · 七和弦柔板', desc: 'BPM 92 · 轻爵士和声，七和弦在后半拍轻轻切分，松弛好听', bpm: 92,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.07, dur: beat * 4, pedal: 1.1 });
+      [0.5, 1.5, 2.5, 3.5].forEach((pos, k) => {
+        const notes = k % 2 === 0 ? [third * 2, fifth * 2, root * 3.5] : [third * 2, fifth * 2, root * 2];
+        notes.forEach((f, j) => piano(when + pos * beat, f, { vol: 0.02 - j * 0.004, dur: beat * 0.75, bright: 0.9, harmonics: 5 }));
+      });
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.08, dur: Math.max(0.42, d * 1.35), bright: 0.95, pedal: 1.15 }));
+    },
+  },
+];
+
+// ===== 上一轮 10 个风格版本 =====
+const OLD_LIST = [
+  {
+    id: 'v1', no: 1, name: '钢琴独奏（慢板抒情）', desc: 'BPM 76 · 放慢、更柔，句子拉长，像屏保音乐', bpm: 76,
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.07, dur: beat * 4 * 0.95 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.026 * (k === 0 || k === 4 ? 1 : 0.7), dur: d }), { patternType: 'close' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.082, dur: Math.max(0.5, d * 1.85) }));
+    },
+  },
+  {
+    id: 'v2', no: 2, name: '钢琴独奏（明快颗粒）', desc: 'BPM 112 · 每个音清晰利落，律动感强，跟画面节拍最合拍', bpm: 112,
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.07, dur: beat * 4 * 0.85, bright: 1.4 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.03 * (k === 0 || k === 4 ? 1 : 0.72), dur: d * 0.85, bright: 1.5 }), { patternType: 'close' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.09, dur: Math.max(0.35, d * 1.05), bright: 1.6 }));
+    },
+  },
+  {
+    id: 'v3', no: 3, name: '钢琴 + 弦乐铺底', desc: 'BPM 92 · 钢琴为主，弦乐像星河垫在底下，电影感', bpm: 92,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      piano(when, root, { vol: 0.068, dur: beat * 4 * 0.9 });
+      arp(when, bar.bass, beat, (f, t, d, k) => piano(t, f, { vol: 0.027 * (k === 0 || k === 4 ? 1 : 0.7), dur: d }), { patternType: 'close' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => piano(t, f, { vol: 0.086, dur: Math.max(0.45, d * 1.5) }));
+      const padDur = beat * 4 * 1.05;
+      [root, third, fifth].forEach((f, k) => swell(when, f * 2, { dur: padDur, vol: k === 0 ? 0.034 : 0.022, cutoff: 1500, attack: 0.32, release: 0.4, detunes: [-6, 6] }));
+      swell(when, root, { dur: padDur, vol: 0.03, cutoff: 700, attack: 0.3, release: 0.4, detunes: [0, 5] });
+    },
+  },
+  {
+    id: 'v4', no: 4, name: '交响乐全奏', desc: 'BPM 106 · 弦乐齐奏 + 铜管和声 + 定音鼓，庆典感、新年音乐会', bpm: 106,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      // 弦乐旋律（高八度 + 八度叠奏）
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        swell(t, f * 2, { dur: Math.max(0.3, d * 1.1), vol: 0.055, cutoff: 2500, attack: 0.05, release: 0.14, detunes: [-4, 4] });
+        swell(t, f, { dur: Math.max(0.3, d * 1.1), vol: 0.026, cutoff: 1800, attack: 0.05, release: 0.14, detunes: [-3, 3] });
+      });
+      // 低音提琴 / 大提琴
+      swell(when, root, { dur: beat * 4 * 0.95, vol: 0.062, cutoff: 650, attack: 0.09, release: 0.25, detunes: [-2, 3] });
+      swell(when, fifth, { dur: beat * 4 * 0.95, vol: 0.026, cutoff: 650, attack: 0.14, release: 0.25, detunes: [0, 4] });
+      // 铜管和弦（强拍 + 第三拍）
+      [0, 2].forEach((b) => {
+        const t = when + b * beat;
+        [third * 2, fifth * 2, root * 2].forEach((f, k) => {
+          swell(t, f, { dur: beat * (b === 0 ? 1.6 : 1.2), vol: 0.034 - k * 0.006, cutoff: 2400, attack: 0.05, release: 0.14, detunes: [-3, 3] });
+        });
+      });
+      // 定音鼓
+      timpani(when, root, { vol: 0.14 });
+      timpani(when + 2 * beat, root, { vol: 0.085 });
+    },
+  },
+  {
+    id: 'v5', no: 5, name: '弦乐四重奏', desc: 'BPM 88 · 两把小提琴 + 中提琴 + 大提琴，优雅室内乐', bpm: 88,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      // 第一小提琴：旋律
+      eachMelody(when, bar.melody, beat, (f, t, d) => swell(t, f * 2, { dur: Math.max(0.35, d * 1.25), vol: 0.056, cutoff: 2700, attack: 0.085, release: 0.2, detunes: [-5, 5] }));
+      // 第二小提琴 + 中提琴：和弦长音
+      swell(when, third * 2, { dur: beat * 4 * 0.98, vol: 0.024, cutoff: 2000, attack: 0.2, release: 0.35, detunes: [-4, 4] });
+      swell(when, fifth * 2, { dur: beat * 4 * 0.98, vol: 0.02, cutoff: 1800, attack: 0.22, release: 0.35, detunes: [-4, 4] });
+      // 大提琴：低音 + 轻拨弦伴奏
+      swell(when, root, { dur: beat * 4 * 0.98, vol: 0.052, cutoff: 600, attack: 0.1, release: 0.3, detunes: [-2, 2] });
+      arp(when, bar.bass, beat, (f, t, d, k) => swell(t, f, { dur: beat * 1.1, vol: 0.018 * (k % 2 ? 0.8 : 1), cutoff: 1700, attack: 0.035, release: 0.25, detunes: [0, 3] }), { patternType: 'close' });
+    },
+  },
+  {
+    id: 'v6', no: 6, name: '合唱「啊」', desc: 'BPM 80 · 合成人声哼唱，庄重，最接近贝九原作气质', bpm: 80,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        choir(t, f, { vol: 0.06, dur: Math.max(0.5, d * 1.25) });
+        choir(t, f * 2, { vol: 0.02, dur: Math.max(0.4, d * 1.1) });
+      });
+      swell(when, root, { dur: beat * 4 * 1.05, vol: 0.036, cutoff: 800, attack: 0.3, release: 0.4, detunes: [0, 6] });
+      swell(when, third, { dur: beat * 4 * 1.05, vol: 0.016, cutoff: 800, attack: 0.35, release: 0.4, detunes: [-5, 5] });
+      swell(when, fifth, { dur: beat * 4 * 1.05, vol: 0.018, cutoff: 800, attack: 0.35, release: 0.4, detunes: [-5, 5] });
+    },
+  },
+  {
+    id: 'v7', no: 7, name: '管风琴', desc: 'BPM 84 · 教堂 / 圣诞夜氛围，声音厚实庄穆', bpm: 84,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        organ(t, f, { vol: 0.05, dur: Math.max(0.4, d * 1.2) });
+        organ(t, f * 2, { vol: 0.016, dur: Math.max(0.35, d * 1.05) });
+      });
+      organ(when, root, { vol: 0.036, dur: beat * 4 * 0.98 });
+      organ(when, third, { vol: 0.02, dur: beat * 4 * 0.98 });
+      organ(when, fifth, { vol: 0.02, dur: beat * 4 * 0.98 });
+    },
+  },
+  {
+    id: 'v8', no: 8, name: '竖琴 / 吉他分解和弦', desc: 'BPM 96 · 梦幻轻盈有仙气，和星河主题很搭', bpm: 96,
+    render(ctx, when, bar, i, beat) {
+      const { root } = chordOf(bar.bass);
+      pluck(when, root, { vol: 0.062, dur: beat * 3.2 });
+      arp(when, bar.bass, beat, (f, t, d, k) => pluck(t, f, { vol: 0.04 * (k === 0 || k === 4 ? 1 : 0.76), dur: d * 1.05 }), { patternType: 'wide' });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        pluck(t, f * 2, { vol: 0.07, dur: Math.max(0.4, d * 1.35) });
+        pluck(t, f, { vol: 0.03, dur: Math.max(0.35, d * 1.1) });
+      });
+    },
+  },
+  {
+    id: 'v9', no: 9, name: '星空电子氛围', desc: 'BPM 92 · 慢速 Pad + 闪烁钟音，偏现代、空灵', bpm: 92,
+    render(ctx, when, bar, i, beat) {
+      const { root, third, fifth } = chordOf(bar.bass);
+      const padDur = beat * 4 * 1.08;
+      [root, third, fifth].forEach((f, k) => swell(when, f * 2, { dur: padDur, vol: k === 0 ? 0.034 : 0.024, cutoff: 1100, attack: 0.5, release: 0.55, detunes: [-9, 0, 9] }));
+      oscAt(when, root, padDur, { vol: 0.05, attack: 0.25, release: 0.5 });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        bell(t, f * 2, { vol: 0.066, dur: Math.max(0.6, d * 1.5) });
+        if (d >= 1) bell(t, f * 3, { vol: 0.018, dur: 0.7 });
+      });
+    },
+  },
+  {
+    id: 'v10', no: 10, name: '八音盒《欢乐颂》', desc: 'BPM 120 · 把《欢乐颂》旋律放进八音盒，清脆叮咚', bpm: 120,
+    render(ctx, when, bar, i, beat) {
+      const { root, fifth } = chordOf(bar.bass);
+      bell(when, root, { vol: 0.045, dur: beat * 2.4 });
+      bell(when + 2 * beat, fifth * 2, { vol: 0.028, dur: beat * 1.8 });
+      eachMelody(when, bar.melody, beat, (f, t, d) => {
+        bell(t, f * 2, { vol: 0.08, dur: Math.max(0.45, d * 1.5) });
+        bell(t, f, { vol: 0.03, dur: Math.max(0.4, d * 1.2) });
+      });
+    },
+  },
+];
+
+// ===== 列表与按钮（新版钢琴在前，编号按显示顺序 1–20）=====
+const VARIANTS = PIANO_NEW.concat(OLD_LIST);
+const listEl = document.getElementById('list');
+VARIANTS.forEach((v, idx) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.id = v.id;
+  card.innerHTML = '<div class="num">' + (idx + 1) + '</div><div class="meta"><div class="name">'
+    + v.name + '</div><div class="desc">' + v.desc + '</div></div><button class="btn">播放</button>';
+  card.querySelector('.btn').addEventListener('click', () => playVariant(v));
+  listEl.appendChild(card);
+});
+function renderUI() {
+  document.querySelectorAll('.card').forEach((card) => {
+    const on = card.dataset.id === playingId;
+    card.classList.toggle('playing', on);
+    card.querySelector('.btn').textContent = on ? '停止' : '播放';
+  });
+}
+document.getElementById('stopAll').addEventListener('click', stopAll);
+</script>
+</body>
+</html>

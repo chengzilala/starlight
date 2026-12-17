@@ -4,11 +4,14 @@ import { createStarlightScene } from './scene.js';
 import { THEMES } from './config.js';
 import { MBTI_TYPES, MBTI_GROUPS, MBTI_BY_CODE } from './mbti.js';
 import { loadWishes, addWish, removeWish } from './wishStore.js';
-import { loadHearts, addHeart, removeHeart, PRESET_HEART_BLESSING } from './heartStore.js';
+import { loadHearts, addHeart, removeHeart, PRESET_HEART_BLESSING, pickPresetBlessings } from './heartStore.js';
 import { ABOUT } from './about.js';
-import { downloadPoster, POSTER_FORMATS } from './poster.js';
+import { downloadPoster, ensurePosterFonts, POSTER_FORMATS } from './poster.js';
 import { buildStarChart } from './starchart.js';
 import { initA11y } from './a11y.js';
+import { createAutoPlay } from './autoplay.js';
+import { createMusicEngine, SONGS, DEFAULT_SONG } from './music.js';
+import { createVideoRecorder, VIDEO_TOTAL } from './video.js';
 
 const $ = (id) => document.getElementById(id);
 const container = $('canvas-container');
@@ -157,6 +160,11 @@ function applyType(code, { silent = false, updateUrl = true } = {}) {
   $('arcTitleSvg').setAttribute('aria-label', type.arc);
   $('typeTag').hidden = false;
   $('typeTag').textContent = code;
+  // 类型贴纸切换时轻弹一下（减少动效时由全局规则压成瞬时）
+  const tag = $('typeTag');
+  tag.classList.remove('pop');
+  void tag.offsetWidth;
+  tag.classList.add('pop');
   $('typeMeta').textContent = `${type.name}星图`;
   $('bpCoordTl').textContent = type.star;
   $('bpCoordTr').textContent = `${type.funcs.map((f) => f[0]).join(' · ')} — THE ${type.en.toUpperCase()}`;
@@ -456,19 +464,22 @@ syncWishes();
 // 3.5 点亮一颗心：心形星群 + 心雨 + 预置/访客祝福（只存本机）
 const heartModal = $('heartModal');
 let hearts = loadHearts();
+// 祝福墙默认随机加载 4–5 条预置祝福（页面每次打开随机抽，不占本地存储）
+const presetHearts = pickPresetBlessings(4 + Math.floor(Math.random() * 2));
 $('heartPreset').textContent = PRESET_HEART_BLESSING.text;
 $('heartPresetAuthor').textContent = `— ${PRESET_HEART_BLESSING.author}`;
 
 function renderHearts() {
   const wall = $('heartWall');
-  if (!hearts.length) {
+  const items = [...hearts, ...presetHearts];
+  if (!items.length) {
     wall.innerHTML = '<div class="heart-item heart-empty">还没有访客祝福，写下第一段吧</div>';
     return;
   }
   wall.innerHTML = '';
   // 按署名分组：同一位星客的祝福归到一组（组内按时间倒序）
   const groups = new Map();
-  hearts.forEach((h) => {
+  items.forEach((h) => {
     const key = h.author || '匿名星客';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(h);
@@ -497,18 +508,22 @@ function renderHearts() {
       const meta = document.createElement('span');
       meta.className = 'heart-item-meta';
       meta.textContent = h.at;
-      body.append(txt, meta);
-      const del = document.createElement('button');
-      del.className = 'wish-del';
-      del.title = '删除这条祝福';
-      del.setAttribute('aria-label', '删除这条祝福');
-      del.textContent = '✕';
-      del.addEventListener('click', () => {
-        hearts = removeHeart(h.id);
-        renderHearts();
-        showToast('已删除这条祝福');
-      });
-      row.append(body, del);
+      body.append(txt);
+      if (h.at) body.append(meta);
+      row.append(body);
+      if (!h.isPreset) {
+        const del = document.createElement('button');
+        del.className = 'wish-del';
+        del.title = '删除这条祝福';
+        del.setAttribute('aria-label', '删除这条祝福');
+        del.textContent = '✕';
+        del.addEventListener('click', () => {
+          hearts = removeHeart(h.id);
+          renderHearts();
+          showToast('已删除这条祝福');
+        });
+        row.append(del);
+      }
       group.appendChild(row);
     });
     wall.appendChild(group);
@@ -574,10 +589,11 @@ $('posterFormatGroup').addEventListener('click', (e) => {
   showToast(`海报版式：${btn.textContent.trim()}`);
 });
 
-function makePoster() {
+async function makePoster() {
   const theme = THEMES[currentThemeKey] || THEMES.mbti_INTJ;
   const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || MBTI_BY_CODE.INTJ) : NONE_TYPE;
   try {
+    await ensurePosterFonts();
     downloadPoster({ canvas: app.getCanvas(), wishes, accent: theme.accent, theme, type, format: posterFormat });
     showToast(`海报已生成（${posterFormat}），正在下载 ⎙`);
   } catch (err) {
@@ -598,6 +614,7 @@ window.addEventListener('keydown', (e) => {
     heartModal.hidden = true;
     $('mbtiModal').hidden = true;
     aboutModal.hidden = true;
+    closeVideoModal();
   }
 });
 
@@ -609,79 +626,137 @@ buildMbtiPicker();
   else applyType(MBTI_BY_CODE[code] ? code : 'INTJ', { silent: true, updateUrl: false });
 }
 
-// 5. 音乐律动（八音盒 / 本地音乐，全程离线）
+// 5. 音乐律动（欢乐颂默认 / 八音盒 / 本地音乐，全程离线）
 let audioCtx = null, analyser = null, audioEl = null;
-let audioMode = 'off'; // 'off' | 'box' | 'file'
-let boxTimer = null;
-
-const BOX_NOTES = [
-  [523.25, 261.63], [659.25, 0], [783.99, 329.63], [659.25, 0],
-  [880.0, 349.23], [783.99, 0], [659.25, 329.63], [587.33, 293.66],
-  [523.25, 261.63], [587.33, 0], [659.25, 329.63], [783.99, 0],
-  [1046.5, 392.0], [880.0, 0], [783.99, 329.63], [659.25, 261.63],
-];
-let noteIdx = 0;
+let audioMode = 'off'; // 'off' | 'ode' | 'box' | 'file'
+let currentSong = DEFAULT_SONG;
+let lastSource = DEFAULT_SONG; // 'ode' | 'box' | 'file'
 const simEnergy = { bass: 0, mid: 0, treble: 0 };
 
-async function ensureAudioCtx() {
+async function ensureAudioCtx(waitMs = 0) {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') await audioCtx.resume();
+  if (audioCtx.state === 'suspended') {
+    const resumed = audioCtx.resume().catch(() => {});
+    if (waitMs > 0) await Promise.race([resumed, new Promise((r) => setTimeout(r, waitMs))]);
+    else await resumed;
+  }
+  return audioCtx.state === 'running';
 }
 
+const musicHintBtn = $('musicHint');
+function setMusicHint(show) {
+  if (musicHintBtn) musicHintBtn.hidden = !show;
+}
+
+function syncMusicUI() {
+  const on = audioMode !== 'off';
+  if (on) setMusicHint(false);
+  const label = audioMode === 'file' ? '本地音乐' : SONGS[currentSong].name;
+  $('musicBtn').textContent = `♪ ${label}律动：${on ? '开' : '关'}`;
+  $('musicBtn').classList.toggle('active', on);
+  $('musicBtn').setAttribute('aria-pressed', String(on));
+  document.querySelectorAll('#songGroup .pill').forEach((b) => {
+    const active = b.dataset.song === currentSong;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+}
+
+const musicEngine = createMusicEngine({
+  ensureContext: ensureAudioCtx,
+  getContext: () => audioCtx,
+  onBeat: (ev) => {
+    simEnergy.bass = Math.max(simEnergy.bass, ev.energy?.bass ?? 0);
+    simEnergy.mid = Math.max(simEnergy.mid, ev.energy?.mid ?? 0);
+    simEnergy.treble = Math.max(simEnergy.treble, ev.energy?.treble ?? 0);
+    app.onBeat(ev);
+  },
+});
+
 function stopAllAudio() {
-  clearInterval(boxTimer);
+  musicEngine.stop();
   if (audioEl) audioEl.pause();
   audioMode = 'off';
   simEnergy.bass = simEnergy.mid = simEnergy.treble = 0;
-  $('musicBtn').textContent = '♪ 八音盒律动：关';
-  $('musicBtn').classList.remove('active');
+  syncMusicUI();
 }
 
-function strikeTone(freq, vol, dur, type = 'sine') {
-  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
-  osc.type = type; osc.frequency.value = freq;
-  gain.gain.setValueAtTime(0.0008, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(vol, audioCtx.currentTime + 0.035);
-  gain.gain.exponentialRampToValueAtTime(0.0005, audioCtx.currentTime + dur);
-  osc.connect(gain); gain.connect(audioCtx.destination);
-  osc.start(); osc.stop(audioCtx.currentTime + dur + 0.03);
+async function startSynthSong(songId, { waitMs = 0 } = {}) {
+  currentSong = songId;
+  lastSource = songId;
+  if (audioEl) audioEl.pause();
+  const ok = await musicEngine.start(songId, { waitMs });
+  if (!ok) { syncMusicUI(); return false; }
+  audioMode = songId;
+  syncMusicUI();
+  return true;
 }
 
-function playBoxNote() {
-  if (audioMode !== 'box' || !audioCtx) return;
-  const [mel, bass] = BOX_NOTES[noteIdx++ % BOX_NOTES.length];
-  strikeTone(mel, 0.08, 1.05, 'sine');
-  strikeTone(mel * 2, 0.018, 0.55, 'triangle');
-  if (bass > 0) { strikeTone(bass, 0.065, 1.2, 'sine'); simEnergy.bass = 1.0; }
-  else simEnergy.bass = Math.max(simEnergy.bass, 0.45);
-  simEnergy.mid = 0.88; simEnergy.treble = 0.95;
+const MUSIC_TOAST = {
+  ode: '贝多芬《欢乐颂》已响起，看整片星河随节拍起舞 ♪',
+  box: '八音盒已开启，看星海轻轻律动 ♪',
+};
+
+async function startMusic({ waitMs = 0 } = {}) {
+  if (audioMode !== 'off') return true;
+  const running = await ensureAudioCtx(waitMs);
+  if (!running) return false;
+  if (lastSource === 'file' && audioEl) {
+    musicEngine.stop();
+    audioMode = 'file';
+    await audioEl.play();
+    syncMusicUI();
+    showToast('星海海浪正随本地音乐律动 ♪');
+    return true;
+  }
+  const songId = SONGS[lastSource] ? lastSource : currentSong;
+  const ok = await startSynthSong(songId);
+  if (!ok) return false;
+  showToast(MUSIC_TOAST[songId]);
+  return true;
+}
+
+// 自动巡演进场先尝试开音乐；被浏览器拦截（无手势）则返回 false，等首次点击 / 按键补开
+function tryAutoStartMusic() {
+  if (audioMode !== 'off') return Promise.resolve(true);
+  return startMusic({ waitMs: 180 });
 }
 
 $('musicBtn').addEventListener('click', async () => {
-  if (audioMode === 'box' || audioMode === 'file') { stopAllAudio(); return; }
-  await ensureAudioCtx();
-  stopAllAudio();
-  if (audioEl) {
-    audioMode = 'file';
-    await audioEl.play();
-    $('musicBtn').textContent = '♪ 本地音乐律动：开';
-    $('musicBtn').classList.add('active');
-    showToast('星海海浪正随本地音乐律动 ♪');
-  } else {
-    audioMode = 'box';
-    playBoxNote();
-    boxTimer = setInterval(playBoxNote, 560);
-    $('musicBtn').textContent = '♪ 八音盒律动：开';
-    $('musicBtn').classList.add('active');
-    showToast('八音盒已开启，看星海轻轻律动 ♪');
+  if (audioMode !== 'off') { stopAllAudio(); return; }
+  await startMusic();
+});
+
+// 音乐轻提示：点它（或画面任意处）即解锁声音
+musicHintBtn?.addEventListener('click', async () => {
+  if (audioMode !== 'off') { setMusicHint(false); return; }
+  await startMusic();
+  if (audioMode === 'off') setMusicHint(true);
+});
+
+$('songGroup').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-song]');
+  if (!btn || !SONGS[btn.dataset.song]) return;
+  const songId = btn.dataset.song;
+  currentSong = songId;
+  lastSource = songId;
+  if (audioMode !== 'off') {
+    const running = await ensureAudioCtx();
+    if (running) {
+      if (audioEl) audioEl.pause();
+      const ok = await startSynthSong(songId);
+      if (ok) { showToast(MUSIC_TOAST[songId]); return; }
+    }
   }
+  syncMusicUI();
+  showToast(`已选择：${SONGS[songId].name}（${SONGS[songId].sub}）`);
 });
 
 $('musicFileInput').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   await ensureAudioCtx();
-  stopAllAudio();
+  musicEngine.stop();
   if (audioEl) { audioEl.pause(); URL.revokeObjectURL(audioEl.src); }
   audioEl = new Audio(URL.createObjectURL(file));
   audioEl.loop = true;
@@ -692,14 +767,18 @@ $('musicFileInput').addEventListener('change', async (e) => {
   src.connect(analyser); analyser.connect(audioCtx.destination);
   await audioEl.play();
   audioMode = 'file';
-  $('musicBtn').textContent = '♪ 本地音乐律动：开';
-  $('musicBtn').classList.add('active');
+  lastSource = 'file';
+  syncMusicUI();
   showToast(`已载入：${file.name} ♪`);
 });
 
+syncMusicUI();
+
+let beatGlow = 0, lastBeatGlowWritten = -1;
 const freqData = new Uint8Array(128);
 (function tickBeat() {
   requestAnimationFrame(tickBeat);
+  musicEngine.update();
   let tBass = 0, tMid = 0, tTreble = 0;
   if (audioMode === 'file' && analyser) {
     analyser.getByteFrequencyData(freqData);
@@ -710,10 +789,10 @@ const freqData = new Uint8Array(128);
     tBass = Math.min(1.25, Math.pow(bSum / (7 * 255), 1.1) * 1.7);
     tMid = Math.min(1.15, (mSum / (21 * 255)) * 1.6);
     tTreble = Math.min(1.15, (hSum / (40 * 255)) * 1.8);
-  } else if (audioMode === 'box') {
-    simEnergy.bass *= 0.945;
-    simEnergy.mid *= 0.955;
-    simEnergy.treble *= 0.93;
+  } else if (audioMode === 'ode' || audioMode === 'box') {
+    simEnergy.bass *= 0.94;
+    simEnergy.mid *= 0.95;
+    simEnergy.treble *= 0.925;
     tBass = simEnergy.bass;
     tMid = simEnergy.mid;
     tTreble = simEnergy.treble;
@@ -722,6 +801,281 @@ const freqData = new Uint8Array(128);
   app.ctrl.mid += (tMid - app.ctrl.mid) * 0.2;
   app.ctrl.treble += (tTreble - app.ctrl.treble) * 0.24;
   app.ctrl.beat = Math.min(1.1, app.ctrl.bass * 0.65 + app.ctrl.treble * 0.35);
+
+  // 标题光晕跟随节拍呼吸
+  const glowTarget = audioMode === 'off' ? 0 : Math.min(1, (app.ctrl.pulse || 0) * 0.85 + app.ctrl.beat * 0.2);
+  beatGlow += (glowTarget - beatGlow) * 0.28;
+  if (Math.abs(beatGlow - lastBeatGlowWritten) > 0.04) {
+    lastBeatGlowWritten = beatGlow;
+    document.documentElement.style.setProperty('--beat-glow', beatGlow.toFixed(2));
+  }
 })();
+
+// 6. 自动巡演（娱乐开场）：进入页面自动开音乐、按幕单逐幕演出；点按钮随时停止
+const autoQuickBtn = $('autoBtn');
+const autoDockBtn = $('autoDockBtn');
+
+function syncAutoUI(on) {
+  autoQuickBtn.classList.toggle('active', on);
+  autoDockBtn.classList.toggle('active', on);
+  autoQuickBtn.setAttribute('aria-pressed', String(on));
+  autoQuickBtn.setAttribute('aria-label', on ? '停止自动巡演' : '开始自动巡演');
+  autoQuickBtn.title = on ? '停止自动巡演' : '自动巡演';
+  autoQuickBtn.querySelector('.auto-btn-icon').textContent = on ? '⏸' : '▶';
+  autoQuickBtn.querySelector('.auto-btn-label').textContent = on ? '停止巡演' : '自动巡演';
+  autoDockBtn.textContent = on ? '⏸ 自动巡演：开' : '▶ 自动巡演：关';
+  autoDockBtn.title = on ? '点击停止自动巡演' : '自动播放';
+}
+
+let autoPlay = null;
+// 幕内延迟（如烟花三连）：巡演停止后不再补放
+const afterShow = (ms, fn) => setTimeout(() => { if (autoPlay?.isActive()) fn(); }, ms);
+
+function restoreShowLook() {
+  app.setTheme(currentThemeKey);
+  selectShape('tree');
+}
+
+// 每幕时长都取自现有功能自身参数：总时长 = 开场 + 各幕累加，不写死
+const SHOW_DUR = {
+  intro: 11,      // 开场点亮：scene.js LEAD_END 9.4s 落定 + 余韵约 1.6s
+  theme: 4.5,     // 主题 / 形态展示停留（状态切换无内置时长，取 4.5s 够看清变化）
+  rain: 8,        // 钻石银河雨：scene.js triggerDiamondRain(8.0)
+  aurora: 7.5,    // 极光星潮：effects.js triggerAuroraRise(7.5)
+  firework: 3.6,  // 一朵五彩烟花：粒子寿命约 2.6s + 扩散
+  heart: 6.5,     // 点亮一颗心 · 心雨：heart.js rainRemaining 6.5s
+  wish: 5.6,      // 许愿流星：螺旋 1/0.48≈2.1s + 终点烟花约 3.5s
+};
+
+function buildAutoSteps() {
+  const steps = [];
+  let t = SHOW_DUR.intro;
+  const add = (dur, run) => {
+    steps.push({ at: t, dur, run });
+    t += dur;
+  };
+
+  add(SHOW_DUR.theme, () => { app.setTheme('champagne'); selectShape('ring'); showToast('自动巡演 · 香槟金钻 · 璀璨星环 ◎'); });
+  add(SHOW_DUR.theme, () => { app.setTheme('rose'); selectShape('galaxy'); showToast('自动巡演 · 玫瑰粉钻 · 银河漩涡'); });
+  add(SHOW_DUR.theme, () => { app.setTheme('emerald'); selectShape('nebula'); showToast('自动巡演 · 祖母绿夜 · 散落星云 ✧'); });
+  add(SHOW_DUR.rain, () => {
+    restoreShowLook();
+    app.triggerDiamondRain();
+    showToast('自动巡演 · 星河归位，钻石银河雨 ☄');
+  });
+  add(SHOW_DUR.aurora, () => {
+    app.triggerAuroraRise();
+    showToast('自动巡演 · 极光星潮升空 ✦');
+  });
+  add(SHOW_DUR.firework, () => {
+    app.spawnFirework();
+    afterShow(260, () => app.spawnFirework());
+    afterShow(560, () => app.spawnFirework());
+    showToast('自动巡演 · 盛大五彩烟花 ✺');
+  });
+  add(SHOW_DUR.heart, () => { app.triggerHeart(); showToast('自动巡演 · 点亮一颗心，心雨落下 ♥'); });
+  add(SHOW_DUR.wish, () => { app.launchWishStar(); showToast('自动巡演 · 流星划过树梢，点亮心愿星 ★'); });
+  add(SHOW_DUR.rain, () => {
+    app.setTheme('champagne');
+    selectShape('ring');
+    app.triggerDiamondRain();
+    app.spawnFirework();
+    afterShow(300, () => app.spawnFirework());
+    showToast('自动巡演 · 星河连台，银河雨与烟花收尾 ✺');
+  });
+  return steps;
+}
+
+const AUTO_STEPS = buildAutoSteps();
+
+autoPlay = createAutoPlay({
+  steps: AUTO_STEPS,
+  music: {
+    isOn: () => audioMode !== 'off',
+    tryStart: async () => {
+      const ok = await tryAutoStartMusic();
+      // 被浏览器自动播放策略拦截：显示轻提示，点画面任意处即开音乐
+      setMusicHint(!ok);
+      return ok;
+    },
+    stop: () => { stopAllAudio(); setMusicHint(false); },
+  },
+  onState: (state) => {
+    if (state === 'start') {
+      syncAutoUI(true);
+      return;
+    }
+    syncAutoUI(false);
+    setMusicHint(false);
+    restoreShowLook();
+    showToast(state === 'finish' ? '自动巡演结束，星河交还给你 ✦' : '自动巡演已停止，星河交还给你 ✦');
+  },
+});
+
+function toggleAutoShow() {
+  if (autoPlay.isActive()) {
+    autoPlay.stop();
+    return;
+  }
+  restoreShowLook();
+  app.replayIntro();
+  showToast('自动巡演开始 · 轻点画面，音乐随星海响起 ♪');
+  autoPlay.start();
+}
+autoQuickBtn.addEventListener('click', toggleAutoShow);
+autoDockBtn.addEventListener('click', toggleAutoShow);
+
+// 进页自动开始；系统开启「减少动态效果」时不自动播放（仍可手动点按钮开启）
+const PREFERS_REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+if (!PREFERS_REDUCED) toggleAutoShow();
+
+// 7. 分享短视频：默认关闭，进弹层输入名字后才开始播放并录制（纯本机合成，不上传）
+const videoModal = $('videoModal');
+let lastVideoResult = null;
+let lastPreviewUrl = '';
+let lastHudSec = -1;
+
+const videoRecorder = createVideoRecorder({
+  app,
+  hooks: {
+    prepareAudio: async () => {
+      const running = await ensureAudioCtx(0);
+      if (!running) {
+        console.warn('[星河圣诞树] 短视频：音频上下文未运行，将录制无声视频');
+        return [];
+      }
+      if (audioEl) audioEl.pause();
+      // 录制统一用内置曲目（欢乐颂 / 八音盒）的音轨，保证配乐能一并录进视频
+      const songId = SONGS[lastSource] ? lastSource : (SONGS[currentSong] ? currentSong : DEFAULT_SONG);
+      if (audioMode === 'off' || audioMode !== songId) {
+        const ok = await startSynthSong(songId);
+        if (!ok) return [];
+      }
+      return musicEngine.attachRecorder();
+    },
+    finishAudio: () => { musicEngine.detachRecorder(); },
+    onProgress: (t, total) => {
+      const sec = Math.min(total, Math.ceil(t));
+      if (sec !== lastHudSec) {
+        lastHudSec = sec;
+        $('videoHudText').textContent = `正在录制 ${sec} / ${total} 秒`;
+      }
+      $('videoHudFill').style.width = `${Math.min(100, (t / total) * 100).toFixed(1)}%`;
+    },
+  },
+});
+
+function setVideoUi(state) {
+  $('videoSetup').hidden = state !== 'setup';
+  $('videoResult').hidden = state !== 'result';
+  videoModal.classList.toggle('recording', state === 'recording');
+  $('videoHud').hidden = state !== 'recording';
+}
+
+function revokeVideoPreview() {
+  const pv = $('videoPreview');
+  pv.pause?.();
+  pv.removeAttribute('src');
+  pv.load?.();
+  if (lastPreviewUrl) {
+    try { URL.revokeObjectURL(lastPreviewUrl); } catch { /* 忽略 */ }
+    lastPreviewUrl = '';
+  }
+}
+
+function openVideoModal() {
+  const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || MBTI_BY_CODE.INTJ) : NONE_TYPE;
+  $('videoBlessing').placeholder = `一句祝福（可留空，默认：${type.motto}）`;
+  videoModal.hidden = false;
+  if (lastVideoResult && lastPreviewUrl) setVideoUi('result');
+  else setVideoUi('setup');
+  setTimeout(() => { if (!videoModal.classList.contains('recording')) $('videoName').focus(); }, 40);
+}
+
+function closeVideoModal() {
+  if (videoModal.hidden) return;
+  if (videoRecorder.isRecording()) videoRecorder.cancel();
+  $('videoPreview').pause?.();
+  videoModal.hidden = true;
+  setVideoUi(lastVideoResult && lastPreviewUrl ? 'result' : 'setup');
+}
+
+async function startVideo() {
+  if (videoRecorder.isRecording()) return;
+  const name = $('videoName').value.trim().slice(0, 12);
+  const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || MBTI_BY_CODE.INTJ) : NONE_TYPE;
+  const blessing = $('videoBlessing').value.trim().slice(0, 40) || type.motto || '愿你的眼里，永远有整片星河。';
+  const theme = THEMES[currentThemeKey] || THEMES.mbti_INTJ;
+
+  // 停掉自动巡演，回到当前主题与圣诞树形态，按脚本自动播放并录制
+  if (autoPlay?.isActive()) autoPlay.stop();
+  restoreShowLook();
+  revokeVideoPreview();
+  lastVideoResult = null;
+  lastHudSec = -1;
+  $('videoHudFill').style.width = '0%';
+  $('videoHudText').textContent = `正在录制 0 / ${VIDEO_TOTAL} 秒`;
+  setVideoUi('recording');
+  console.info('[星河圣诞树] 分享短视频开始', name ? `送给 ${name}` : '未填名字', type.code || 'NONE');
+
+  try {
+    const res = await videoRecorder.start({ theme, type, name, blessing });
+    if (!res) {
+      setVideoUi('setup');
+      showToast('已停止录制，短视频未保存');
+      return;
+    }
+    lastVideoResult = res;
+    lastPreviewUrl = URL.createObjectURL(res.blob);
+    $('videoPreview').src = lastPreviewUrl;
+    $('videoDoneTip').textContent = `短片已生成：${res.ext.toUpperCase()} · ${(res.size / 1048576).toFixed(1)} MB · 9:16 竖屏 · ${res.duration} 秒。下载后可发朋友圈 / 小红书 / 抖音（发布由你手动完成）。`;
+    setVideoUi('result');
+    showToast(`短视频已生成（${res.ext.toUpperCase()}），可预览下载 🎬`);
+  } catch (err) {
+    console.error('[星河圣诞树] 短视频生成失败', err);
+    setVideoUi('setup');
+    showToast(err?.message || '短视频生成失败，请刷新后再试');
+  }
+}
+
+function downloadVideo() {
+  if (!lastVideoResult) return;
+  const name = $('videoName').value.trim().slice(0, 12) || '星河圣诞树';
+  const d = new Date();
+  const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const filename = `${name}-星河圣诞树-${date}.${lastVideoResult.ext}`;
+  const url = URL.createObjectURL(lastVideoResult.blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  console.info('[星河圣诞树] 短视频下载', filename, `${(lastVideoResult.size / 1048576).toFixed(1)} MB`);
+  showToast(`正在下载：${filename} ⤓`);
+}
+
+$('quickVideoBtn').addEventListener('click', openVideoModal);
+$('videoBtn').addEventListener('click', openVideoModal);
+$('videoCloseBtn').addEventListener('click', closeVideoModal);
+$('videoCancelBtn').addEventListener('click', closeVideoModal);
+$('videoStartBtn').addEventListener('click', startVideo);
+$('videoStopBtn').addEventListener('click', () => { if (videoRecorder.isRecording()) videoRecorder.cancel(); });
+$('videoDownloadBtn').addEventListener('click', downloadVideo);
+$('videoAgainBtn').addEventListener('click', () => {
+  revokeVideoPreview();
+  lastVideoResult = null;
+  setVideoUi('setup');
+  $('videoName').focus();
+});
+['videoName', 'videoBlessing'].forEach((id) => {
+  $(id).addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); startVideo(); }
+  });
+});
+videoModal.addEventListener('click', (e) => {
+  if (e.target === videoModal && !videoModal.classList.contains('recording')) closeVideoModal();
+});
 
 initA11y();

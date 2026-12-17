@@ -48,6 +48,7 @@ export function createGossamerVeil(root) {
       attribute float aKind;
       uniform float uTime;
       uniform float uGrow;
+      uniform float uBeat;
       uniform float uPixelRatio;
       varying float vAlpha;
       varying float vKind;
@@ -62,16 +63,16 @@ export function createGossamerVeil(root) {
 
         float outerFade = pow(1.0 - aSpread, 1.15);
         float tw = 0.52 + 0.48 * sin(uTime * (2.0 + aKind * 2.8) + aPhase);
-        float flash = pow(max(0.0, sin(uTime * 3.4 + aPhase * 2.1)), 10.0);
+        float flash = pow(max(0.0, sin(uTime * 3.4 + aPhase * 2.1)), 10.0) + uBeat * 0.32;
         vKind = aKind;
         vSpark = flash;
 
         float isMist = step(0.8, aKind);
         float baseAlpha = mix(0.38 + 0.54 * tw + flash * 0.48, 0.095 + 0.08 * tw, isMist);
-        vAlpha = rev * outerFade * baseAlpha;
+        vAlpha = rev * outerFade * baseAlpha * (1.0 + uBeat * 0.22);
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        float rawSz = mix(1.6 + 1.85 * tw + flash * 2.8, 6.2 + 5.2 * tw, isMist);
+        float rawSz = mix(1.6 + 1.85 * tw + flash * 2.8 + uBeat * 1.1, 6.2 + 5.2 * tw, isMist);
         float maxPx = mix(6.8, 14.0, isMist);
         gl_PointSize = rev > 0.01 ? clamp(rawSz * uPixelRatio * (25.0 / max(1.0, -mv.z)), 1.15, maxPx) : 0.0;
         gl_Position = projectionMatrix * mv;
@@ -108,6 +109,7 @@ export function createGossamerVeil(root) {
       uColorB: { value: new THREE.Color('#8ac4ff') },
       uTime: { value: 0 },
       uGrow: { value: 0 },
+      uBeat: { value: 0 },
       uPixelRatio: { value: dpr },
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
@@ -116,7 +118,11 @@ export function createGossamerVeil(root) {
   veilGroup.add(new THREE.Points(geo, veilMat));
   return {
     group: veilGroup,
-    update(time, grow) { veilMat.uniforms.uTime.value = time; veilMat.uniforms.uGrow.value = grow; },
+    update(time, grow, beat = 0) {
+      veilMat.uniforms.uTime.value = time;
+      veilMat.uniforms.uGrow.value = grow;
+      veilMat.uniforms.uBeat.value = beat;
+    },
     setTheme(th) { veilMat.uniforms.uColorA.value.set(th.ribbonColor); veilMat.uniforms.uColorB.value.set(th.accent); },
   };
 }
@@ -158,15 +164,15 @@ export function createDiamondPolaris(root, starTex) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: `
       attribute float aSize; attribute float aPhase; attribute float aWeight;
-      uniform float uTime; uniform float uPixelRatio; uniform float uOpacity;
+      uniform float uTime; uniform float uPixelRatio; uniform float uOpacity; uniform float uBeat;
       varying float vGlint; varying float vAlpha;
       void main() {
         float tw = 0.45 + 0.55 * sin(uTime * (3.2 + aWeight * 2.6) + aPhase);
-        float flash = pow(max(0.0, sin(uTime * 4.5 + aPhase * 2.1)), 10.0);
+        float flash = pow(max(0.0, sin(uTime * 4.5 + aPhase * 2.1)), 10.0) + uBeat * 0.35;
         vGlint = clamp(tw * 0.55 + flash * 0.95, 0.2, 1.35);
         vAlpha = uOpacity * clamp(0.55 + 0.45 * tw + flash * 0.3, 0.0, 1.0);
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = uOpacity > 0.01 ? clamp(aSize * (0.8 + 0.48 * vGlint) * uPixelRatio * (24.0 / max(1.0, -mv.z)), 1.4, 11.0) : 0.0;
+        gl_PointSize = uOpacity > 0.01 ? clamp(aSize * (0.8 + 0.48 * vGlint + uBeat * 0.16) * uPixelRatio * (24.0 / max(1.0, -mv.z)), 1.4, 11.0) : 0.0;
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -183,7 +189,7 @@ export function createDiamondPolaris(root, starTex) {
         gl_FragColor = vec4(col, shape * vAlpha);
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uOpacity: { value: 0 } },
+    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uOpacity: { value: 0 }, uBeat: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
   const gemStarPoints = new THREE.Points(geo, mat);
@@ -196,8 +202,9 @@ export function createDiamondPolaris(root, starTex) {
 
   return {
     group: starGroup,
-    update(time, opacity, scaleMul, invRootQuat, camQuat) {
-      mat.uniforms.uTime.value = time; mat.uniforms.uOpacity.value = opacity; sheenMat.opacity = opacity * 0.42;
+    update(time, opacity, scaleMul, invRootQuat, camQuat, beat = 0) {
+      mat.uniforms.uTime.value = time; mat.uniforms.uOpacity.value = opacity; mat.uniforms.uBeat.value = beat;
+      sheenMat.opacity = opacity * (0.42 + 0.35 * beat);
       starGroup.scale.setScalar(Math.max(0.001, scaleMul));
       starGroup.quaternion.copy(invRootQuat).multiply(camQuat);
       gemStarPoints.rotation.y = Math.sin(time * 0.85) * 0.35;
@@ -230,15 +237,15 @@ export function createFallingDiamonds(scene) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: `
       attribute float aSize; attribute float aPhase;
-      uniform float uTime; uniform float uPixelRatio;
+      uniform float uTime; uniform float uPixelRatio; uniform float uBeat;
       varying float vGlint; varying float vRot;
       void main() {
         float tw = 0.4 + 0.6 * sin(uTime * 2.8 + aPhase);
-        float glint = pow(max(0.0, sin(uTime * 3.9 + aPhase * 1.8)), 8.0);
+        float glint = pow(max(0.0, sin(uTime * 3.9 + aPhase * 1.8)), 8.0) + uBeat * 0.35;
         vGlint = clamp(tw * 0.6 + glint * 0.95, 0.25, 1.35);
         vRot = uTime * 0.8 + aPhase;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = clamp(aSize * (0.78 + 0.45 * vGlint) * uPixelRatio * (22.0 / max(1.0, -mv.z)), 1.5, 13.5);
+        gl_PointSize = clamp(aSize * (0.78 + 0.45 * vGlint + uBeat * 0.14) * uPixelRatio * (22.0 / max(1.0, -mv.z)), 1.5, 13.5);
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -258,17 +265,19 @@ export function createFallingDiamonds(scene) {
         gl_FragColor = vec4(col, shape * clamp(0.52 + 0.48 * vGlint, 0.0, 0.98));
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) } },
+    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uBeat: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
   scene.add(new THREE.Points(geo, mat));
 
   return {
-    update(dt, elapsed) {
+    update(dt, elapsed, beat = 0) {
       mat.uniforms.uTime.value = elapsed;
+      mat.uniforms.uBeat.value = beat;
+      const flow = 1 + beat * 0.75;
       const arr = geo.attributes.position.array;
       for (let i = 0; i < COUNT; i++) {
-        arr[i * 3 + 1] -= dt * speeds[i];
+        arr[i * 3 + 1] -= dt * speeds[i] * flow;
         arr[i * 3] += Math.sin(elapsed * 0.9 + phases[i]) * dt * 0.25;
         if (arr[i * 3 + 1] < -6) {
           arr[i * 3 + 1] = 30;

@@ -72,16 +72,16 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.fillRect(0, 0, W, H);
   drawStars(ctx, Math.round(140 * (H / 1350)), th.seaCrest || '#ece3ff', W, H);
 
-  // 2. 顶部标题（当前人格的弧形题字）
+  // 2. 顶部标题（当前人格的弧形题字；与页面同一套本地圆体，加载失败自动退回系统字体）
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fbf8ff';
-  ctx.font = '600 76px "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", "Noto Serif SC", serif';
+  ctx.font = '400 76px "Xinghe Latin", "Xinghe Display", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif';
   ctx.shadowColor = accent;
   ctx.shadowBlur = 28;
   ctx.fillText(tp.arc, W / 2, 132);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
-  ctx.font = '400 26px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  ctx.font = '500 26px "Xinghe Latin", "Xinghe Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const metaLine = tp.code
     ? `${tp.code} ${tp.name} · ${tp.en} · 每颗星是一份星语`
     : '满目星河 · 星海成树 · 每颗星是一份星语';
@@ -136,6 +136,19 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.fillText(tp.to ? `i雅俗共赏 · 为 ${tp.to} 而作` : (tp.code ? `i雅俗共赏 · ${tp.code} 星图` : 'i雅俗共赏 · 星海成树'), W - 96, H - 58);
 
   return cv;
+}
+
+// 导出前先让 canvas 用到的本地字体就绪，避免首图仍画成系统回退字体
+export async function ensurePosterFonts() {
+  if (!document.fonts || !document.fonts.load) return;
+  try {
+    await Promise.all([
+      document.fonts.load('400 76px "Xinghe Latin"'),
+      document.fonts.load('400 76px "Xinghe Display"', '满目星河圣诞快乐'),
+    ]);
+  } catch {
+    // 字体加载失败时保留系统字体回退，不阻断海报导出
+  }
 }
 
 export function downloadPoster(opts) {

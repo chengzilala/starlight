@@ -81,8 +81,9 @@ export function createStarlightScene(container, onWishClick) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
+  let bloomPass = null;
   if (TIER.bloom) {
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.38, 0.78);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.38, 0.78);
     composer.addPass(bloomPass);
   }
   console.info('[星河圣诞树] 粒子档位', TIER_NAME, `树 ${TREE_COUNT} / 海 ${SEA_COUNT}`);
@@ -111,6 +112,7 @@ export function createStarlightScene(container, onWishClick) {
     uniforms: {
       uTime: { value: 0 }, uPixelRatio: { value: dpr },
       uSeaReveal: { value: 0 }, uPulseR: { value: 0 },
+      uRingR: { value: 0 }, uRingA: { value: 0 },
       uBass: { value: 0 }, uMid: { value: 0 }, uTreble: { value: 0 },
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
@@ -303,7 +305,25 @@ export function createStarlightScene(container, onWishClick) {
     rotY: 0, rotX: 0.02, targetRotY: 0, targetRotX: 0.02,
     zoom: 30.2, targetZoom: 30.2, autoSpin: !REDUCED_MOTION,
     beat: 0, bass: 0, mid: 0, treble: 0,
+    pulse: 0, // 音乐拍点冲击（0~1.3，按帧指数衰减），驱动全画面韵律互动
   };
+
+  // 音乐韵律事件：强弱拍冲击、星海涟漪、乐句烟花（由音乐引擎在拍点调用）
+  let rippleT = 9;
+  function onBeat(ev) {
+    if (!ev || !ev.kind || ev.kind === 'stop') { ctrl.pulse = 0; return; }
+    if (REDUCED_MOTION) return;
+    const s = ev.strength ?? 1;
+    ctrl.pulse = Math.max(ctrl.pulse, s);
+    if (ev.kind === 'bar' || ev.kind === 'phrase') {
+      rippleT = 0;
+      effects.emitSparkBurst(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0, Math.round(10 + 8 * s), 0.8, 0.22);
+    }
+    if (ev.kind === 'phrase') {
+      effects.spawnFirework();
+      effects.emitSparkBurst(0, TREE_BASE_Y + TREE_HEIGHT * 0.45, 0, 80, 1.15, 0.25);
+    }
+  }
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -352,11 +372,26 @@ export function createStarlightScene(container, onWishClick) {
     introTime += dt;
 
     treeMat.uniforms.uTime.value = elapsed;
-    treeMat.uniforms.uBeat.value = ctrl.beat;
     seaMat.uniforms.uTime.value = elapsed;
+
+    // 律动驱动：平滑三频 + 拍点冲击，驱动树 / 星海 / 轻纱 / 星雪 / 北极星 / 泛光 / 镜头
+    ctrl.pulse = ctrl.pulse < 0.002 ? 0 : ctrl.pulse * Math.exp(-dt * 3.4);
+    const rhythm = Math.min(1.5, ctrl.beat + ctrl.pulse * 0.55);
+    treeMat.uniforms.uBeat.value = rhythm;
     seaMat.uniforms.uBass.value = ctrl.bass;
     seaMat.uniforms.uMid.value = ctrl.mid;
     seaMat.uniforms.uTreble.value = ctrl.treble;
+    if (rippleT < 1.15) {
+      rippleT += dt;
+      const p = Math.min(1, rippleT / 1.15);
+      seaMat.uniforms.uRingR.value = 2 + p * 26;
+      seaMat.uniforms.uRingA.value = (1 - p) * (1 - p) * 0.95;
+    } else {
+      seaMat.uniforms.uRingA.value = 0;
+    }
+    if (bloomPass) bloomPass.strength = 0.42 + ctrl.pulse * 0.34;
+    ribbonMat1.opacity = 0.3 + ctrl.pulse * 0.38;
+    ribbonMat2.opacity = 0.16 + ctrl.pulse * 0.3;
 
     // 1. 银河星海从容旋转绽开（0 ~ 3.8s）
     const seaRaw = Math.min(1, introTime / SEA_DUR);
@@ -389,26 +424,26 @@ export function createStarlightScene(container, onWishClick) {
       const pop = Math.min(1, after / 0.85);
       const easeOut = 1 - Math.pow(1 - pop, 3);
       starOpacity = easeOut;
-      starScale = easeOut * (1.0 + 0.06 * Math.sin(elapsed * 2.5) + ctrl.beat * 0.18);
+      starScale = easeOut * (1.0 + 0.06 * Math.sin(elapsed * 2.5) + rhythm * 0.2);
       treeMat.uniforms.uSweep.value = Math.min(1.2, after * 0.75);
       seaMat.uniforms.uPulseR.value = Math.min(28, after * 14.0);
     }
 
-    veil.update(elapsed, grow);
+    veil.update(elapsed, grow, rhythm);
 
-    // 缓缓优雅自转
-    if (ctrl.autoSpin) ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16);
+    // 缓缓优雅自转（强拍时轻微加速律动）
+    if (ctrl.autoSpin) ctrl.targetRotY += dt * (introTime < LEAD_END ? 0.12 : 0.16 + ctrl.pulse * 0.12);
     ctrl.rotY += (ctrl.targetRotY - ctrl.rotY) * 0.08;
     ctrl.rotX += (ctrl.targetRotX - ctrl.rotX) * 0.08;
     ctrl.zoom += (ctrl.targetZoom - ctrl.zoom) * 0.08;
     root.rotation.set(ctrl.rotX, ctrl.rotY, 0);
     seaPoints.rotation.y = elapsed * 0.045;
-    camera.position.z = ctrl.zoom;
+    camera.position.z = ctrl.zoom - ctrl.pulse * 0.28;
     camera.position.y = 7.2 * (ctrl.zoom / 30.2);
     camera.lookAt(0, 2.45, 0);
 
     invRootQuat.copy(root.quaternion).invert();
-    polaris.update(elapsed, starOpacity, starScale, invRootQuat, camera.quaternion);
+    polaris.update(elapsed, starOpacity, starScale, invRootQuat, camera.quaternion, rhythm);
 
     const posArr = treeGeo.attributes.position.array;
     const speed = Math.min(1, dt * 3.6);
@@ -420,7 +455,7 @@ export function createStarlightScene(container, onWishClick) {
     wishAnchors.forEach((a, idx) => {
       const sp = a.sprite;
       const shouldShow = grow >= a.t;
-      const pulse = 1.0 + 0.12 * Math.sin(elapsed * 2.2 + idx * 1.7) + ctrl.beat * 0.18;
+      const pulse = 1.0 + 0.12 * Math.sin(elapsed * 2.2 + idx * 1.7) + rhythm * 0.18 + ctrl.pulse * 0.12;
       let goal = shouldShow ? 1.05 * pulse : 0.001;
       let px = a.pos.x, pz = a.pos.z;
       let py = a.pos.y + Math.sin(elapsed * 1.3 + idx) * 0.05;
@@ -451,18 +486,19 @@ export function createStarlightScene(container, onWishClick) {
       sp.material.opacity = 0.82 + 0.18 * Math.sin(elapsed * 1.8 + idx);
     });
 
-    diamondSnow.update(dt, elapsed);
+    diamondSnow.update(dt, elapsed, rhythm);
     effects.updateTransients(dt, elapsed);
-    heart.update(dt, elapsed, ctrl.beat);
+    heart.update(dt, elapsed, rhythm);
     composer.render();
   }
   animate();
 
   return {
-    setTheme, setShape, replayIntro, setWishes,
+    setTheme, setShape, replayIntro, setWishes, onBeat,
     getWishScreenPositions, hitTestWish,
     getCanvas: () => renderer.domElement,
     triggerDiamondRain: () => effects.triggerDiamondRain(8.0),
+    triggerAuroraRise: () => effects.triggerAuroraRise(7.5),
     spawnFirework: () => effects.spawnFirework(),
     launchWishStar: () => effects.launchWishStar(activeTheme),
     triggerHeart: () => {
