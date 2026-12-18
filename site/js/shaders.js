@@ -18,6 +18,7 @@ export const TREE_SAND_VERT = `
   varying float vAlpha;
   varying float vAccent;
   varying float vFlash;
+  varying float vPointPx;
 
   void main() {
     vColor = color;
@@ -40,12 +41,13 @@ export const TREE_SAND_VERT = `
     float twinkle = 0.55 + 0.45 * sin(uTime * (1.8 + aAccent * 2.8) + aPhase);
     float glint = pow(max(0.0, sin(uTime * (2.4 + aAccent * 3.8) + aPhase * 1.7)), 12.0);
     vFlash = clamp(glint * (0.45 + 0.9 * aAccent) + birthPop * 0.65 + sweepBand * 0.75 + uBeat * 0.3, 0.0, 1.25);
-    vAlpha = reveal * clamp(0.56 + 0.42 * twinkle + vFlash * 0.35, 0.0, 0.98);
+    vAlpha = reveal * clamp(0.5 + 0.4 * twinkle + vFlash * 0.35, 0.0, 0.95);
 
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     float maxPx = aAccent > 0.7 ? 15.0 : 5.8;
     float baseSz = aSize * (0.94 + 0.36 * twinkle + vFlash * 0.38) * uPixelRatio;
     gl_PointSize = reveal > 0.005 ? clamp(baseSz * (24.0 / max(1.0, -mvPos.z)), 1.35, maxPx) : 0.0;
+    vPointPx = gl_PointSize;
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -55,6 +57,7 @@ export const TREE_SAND_FRAG = `
   varying float vAlpha;
   varying float vAccent;
   varying float vFlash;
+  varying float vPointPx;
 
   void main() {
     if (vAlpha < 0.01) discard;
@@ -62,8 +65,14 @@ export const TREE_SAND_FRAG = `
     float d = length(uv);
     if (d > 0.5) discard;
 
-    // 极细星沙核心 + 仅在亮点钻上显露的纤细十字星芒
-    float core = exp(-d * d * 34.0);
+    // 星点分层：普通星沙是「约 1 物理像素羽化的硬核圆点」，亮点钻是「更小的硬核 + 柔晕 + 十字星芒」
+    float px = max(vPointPx, 1.0);
+    float aa = 1.4 / px; // 约 0.7 物理像素的抗锯齿羽化带
+    float norm = d * 2.0;
+    float rCore = mix(0.70, 0.34, smoothstep(0.55, 0.9, vAccent));
+    float hardCore = 1.0 - smoothstep(rCore - aa, rCore + aa, norm);
+    float softCore = exp(-d * d * 64.0) + 0.14 * exp(-d * d * 12.0);
+    float core = max(hardCore, softCore * mix(0.86, 1.0, vAccent));
     float crossH = exp(-abs(uv.y) * 44.0) * exp(-abs(uv.x) * 6.0);
     float crossV = exp(-abs(uv.x) * 44.0) * exp(-abs(uv.y) * 6.0);
     float rays = (crossH + crossV) * smoothstep(0.55, 1.0, vAccent) * (0.35 + 0.65 * vFlash);
@@ -93,6 +102,7 @@ export const SEA_VERT = `
   varying vec3 vColor;
   varying float vAlpha;
   varying float vAudioGlow;
+  varying float vPointPx;
 
   void main() {
     vColor = color;
@@ -127,6 +137,7 @@ export const SEA_VERT = `
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
     float sz = (1.95 + aCrest * 2.3 + pulse * 1.2 + wakeGlow * 1.4 + audioLift * 1.4 + ringWave * 2.2) * uPixelRatio;
     gl_PointSize = revealed > 0.01 ? clamp(sz * (25.0 / max(1.0, -mvPos.z)), 1.35, 5.8) : 0.0;
+    vPointPx = gl_PointSize;
     gl_Position = projectionMatrix * mvPos;
   }
 `;
@@ -135,12 +146,18 @@ export const SEA_FRAG = `
   varying vec3 vColor;
   varying float vAlpha;
   varying float vAudioGlow;
+  varying float vPointPx;
   void main() {
     if (vAlpha < 0.01) discard;
     vec2 uv = gl_PointCoord - 0.5;
     float d = length(uv);
     if (d > 0.5) discard;
-    float core = exp(-d * d * 28.0);
+    // 星海细沙同样是解析抗锯齿硬核：高 DPR 下每颗星都是干净的小圆点而不是模糊光斑
+    float px = max(vPointPx, 1.0);
+    float aa = 1.4 / px;
+    float hardCore = 1.0 - smoothstep(0.70 - aa, 0.70 + aa, d * 2.0);
+    float softCore = exp(-d * d * 48.0) + 0.12 * exp(-d * d * 10.0);
+    float core = max(hardCore, softCore * 0.72);
     vec3 col = mix(vColor, vec3(1.0), clamp(vAudioGlow * 0.25, 0.0, 0.4)) * (1.1 + vAudioGlow * 0.35);
     gl_FragColor = vec4(col, core * vAlpha);
   }

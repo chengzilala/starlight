@@ -1,5 +1,6 @@
 // 星河圣诞树 · 分享海报（纯前端 canvas 合成，导出 PNG，不依赖后端）
 // 支持 3 种版式：4:5（1080×1350，默认）/ 3:4（1080×1440）/ 9:16（1080×1920）
+import { getXingguan } from './constellations.js';
 const W = 1080;
 export const POSTER_FORMATS = {
   '4:5': { h: 1350, suffix: '' },
@@ -53,11 +54,12 @@ const DEFAULT_THEME = {
 };
 const DEFAULT_TYPE = { code: 'INTJ', name: '建筑师', en: 'Architect', arc: '满目星河', to: '满目星河', motto: '愿你的眼里，永远有整片星河。' };
 
-export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, format = DEFAULT_FORMAT }) {
+export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, format = DEFAULT_FORMAT, dearName = '' }) {
   const th = theme || DEFAULT_THEME;
   const tp = type || DEFAULT_TYPE;
   const fmt = POSTER_FORMATS[format] || POSTER_FORMATS[DEFAULT_FORMAT];
   const H = fmt.h;
+  const dear = String(dearName || '').trim().slice(0, 12);
   const cv = document.createElement('canvas');
   cv.width = W;
   cv.height = H;
@@ -72,20 +74,34 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.fillRect(0, 0, W, H);
   drawStars(ctx, Math.round(140 * (H / 1350)), th.seaCrest || '#ece3ff', W, H);
 
-  // 2. 顶部标题（当前人格的弧形题字；与页面同一套本地圆体，加载失败自动退回系统字体）
+  // 2. 顶部标题（写了名字显示「Dear，名字」，否则显示当前人格题字；过长时自动缩字号）
   ctx.textAlign = 'center';
   ctx.fillStyle = '#fbf8ff';
-  ctx.font = '400 76px "Xinghe Latin", "Xinghe Display", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif';
+  const titleFont = '"Xinghe Latin", "Xinghe Display", "Kaiti SC", "STKaiti", "KaiTi", "Songti SC", serif';
+  const titleText = dear ? `Dear，${dear}` : tp.arc;
+  let titleSize = 76;
+  ctx.font = `400 ${titleSize}px ${titleFont}`;
+  while (titleSize > 40 && ctx.measureText(titleText).width > W - 160) {
+    titleSize -= 4;
+    ctx.font = `400 ${titleSize}px ${titleFont}`;
+  }
   ctx.shadowColor = accent;
   ctx.shadowBlur = 28;
-  ctx.fillText(tp.arc, W / 2, 132);
+  ctx.fillText(titleText, W / 2, 132);
   ctx.shadowBlur = 0;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
   ctx.font = '500 26px "Xinghe Latin", "Xinghe Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const metaLine = tp.code
     ? `${tp.code} ${tp.name} · ${tp.en} · 每颗星是一份星语`
-    : '满目星河 · 星海成树 · 每颗星是一份星语';
+    : (dear ? '星海成树 · 每颗星是一份星语' : `${tp.arc} · 星海成树 · 每颗星是一份星语`);
   ctx.fillText(metaLine, W / 2, 186);
+  // 古星官一行（如「奎宿 · 西方白虎」；不选人格时无对应星座则跳过）
+  const xg = tp.code ? getXingguan(String(tp.star || '').split(/\s+/)[0]) : '';
+  if (xg) {
+    ctx.fillStyle = hexToRgba(accent, 0.82);
+    ctx.font = '500 21px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`星官 · ${xg}`, W / 2, 214);
+  }
 
   // 3. 中间画面：当前星河树截图（高度随版式按比例伸缩）
   const imgX = 64, imgY = 230, imgW = W - 128, imgH = Math.round(H * 0.52);
@@ -133,7 +149,8 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(252, 250, 255, 0.88)';
   ctx.font = '500 26px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-  ctx.fillText(tp.to ? `i雅俗共赏 · 为 ${tp.to} 而作` : (tp.code ? `i雅俗共赏 · ${tp.code} 星图` : 'i雅俗共赏 · 星海成树'), W - 96, H - 58);
+  const target = dear || tp.to;
+  ctx.fillText(target ? `i雅俗共赏 · 为 ${target} 而作` : (tp.code ? `i雅俗共赏 · ${tp.code} 星图` : 'i雅俗共赏 · 星海成树'), W - 96, H - 58);
 
   return cv;
 }
@@ -159,8 +176,10 @@ export function downloadPoster(opts) {
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   a.href = url;
   const tp = opts?.type || DEFAULT_TYPE;
+  const dear = String(opts?.dearName || '').trim().slice(0, 12);
   const fmt = POSTER_FORMATS[opts?.format] || POSTER_FORMATS[DEFAULT_FORMAT];
-  a.download = `${tp.arc}-${tp.code || '星海成树'}-星图-${stamp}${fmt.suffix}.png`;
+  const base = dear ? `Dear-${dear}` : tp.arc;
+  a.download = `${base}-${tp.code || '星海成树'}-星图-${stamp}${fmt.suffix}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();

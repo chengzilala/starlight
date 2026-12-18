@@ -3,20 +3,27 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { LightBloomPass } from './bloom.js';
+import { DitherPass } from './dither.js';
+import { createQuality } from './quality.js';
+import { createGlowRibbon } from './ribbon.js';
+import { createApexDiamond } from './diamond.js';
 import {
   THEMES, TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R,
   buildTreeSandPositions, buildGalaxySea,
 } from './config.js';
 import {
   TREE_SAND_VERT, TREE_SAND_FRAG, SEA_VERT, SEA_FRAG,
-  createNeedleStarTexture, buildSpiralRibbonGeometry,
+  createNeedleStarTexture,
 } from './shaders.js';
 import {
   createGossamerVeil, createDiamondPolaris, createFallingDiamonds,
 } from './veil.js';
 import { createStarEffects } from './effects.js';
 import { createHeartFeature } from './heart.js';
+import { createBookTree } from './books.js';
 
 // 设备粒子档位（2026-12-17）：按核心数 / 设备内存 / 触屏综合判断，低端机减星点、关泛光
 function detectTier() {
@@ -29,13 +36,19 @@ function detectTier() {
   return 'high';
 }
 const TIER_NAME = detectTier();
+// dpr 为「设备像素比上限」：高分屏（Retina 2x / 手机 3x）按原生密度渲染，不再被压到 2 倍以下
 const TIER = {
-  high: { tree: 36000, sea: 38000, dpr: 2, bloom: true },
-  mid: { tree: 22000, sea: 24000, dpr: 1.5, bloom: true },
+  high: { tree: 36000, sea: 38000, dpr: 3, bloom: true },
+  mid: { tree: 22000, sea: 24000, dpr: 2, bloom: true },
   low: { tree: 12000, sea: 12000, dpr: 1, bloom: false },
 }[TIER_NAME];
 const TREE_COUNT = TIER.tree;
 const SEA_COUNT = TIER.sea;
+
+// 泛光（清晰度收敛）：只看最亮的钻核、半径收窄，避免整棵树被大范围光晕糊掉
+const BLOOM_STRENGTH = 0.2;
+const BLOOM_RADIUS = 0.05;
+const BLOOM_THRESHOLD = 0.9;
 
 // 开场三幕舒缓节奏参数（总计约 11 秒）
 const SEA_DUR = 3.8;      // 银河从漩涡中心慢慢绽开耗时
@@ -61,7 +74,7 @@ function createWishGlowTexture() {
   return tex;
 }
 
-export function createStarlightScene(container, onWishClick) {
+export function createStarlightScene(container, onWishClick, hooks = {}) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#040b1e');
   scene.fog = new THREE.FogExp2('#040b1e', 0.011);
@@ -69,12 +82,15 @@ export function createStarlightScene(container, onWishClick) {
   camera.position.set(0, 7.2, 30.2);
   camera.lookAt(0, 2.45, 0);
 
+  // 画质控制器：统一管理原生 DPR 上限、标准 / 超清档、动态分辨率
+  const quality = createQuality({ tier: TIER_NAME, cap: TIER.dpr });
   const renderer = new THREE.WebGLRenderer({
-    antialias: true, alpha: false, powerPreference: 'high-performance',
-    preserveDrawingBuffer: true, // 分享海报需要读取当前画面
+    // 后期合成走的是非 MSAA 离屏缓冲，默认缓冲的 antialias 不起作用，抗锯齿交给 SMAA
+    antialias: false, alpha: false, powerPreference: 'high-performance',
+    // 不再常驻 preserveDrawingBuffer：导出海报 / 录制视频前调用 renderSync() 同步渲染一帧再读回
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TIER.dpr));
+  renderer.setPixelRatio(quality.dpr);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   container.appendChild(renderer.domElement);
@@ -83,21 +99,28 @@ export function createStarlightScene(container, onWishClick) {
   composer.addPass(new RenderPass(scene, camera));
   let bloomPass = null;
   if (TIER.bloom) {
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.38, 0.78);
+    // 三级轻量泛光：阈值预筛最亮钻核 + 半分辨率逐级模糊，替代固定 5 级 mip 的 UnrealBloomPass
+    bloomPass = new LightBloomPass(BLOOM_STRENGTH, BLOOM_THRESHOLD);
     composer.addPass(bloomPass);
   }
-  console.info('[星河圣诞树] 粒子档位', TIER_NAME, `树 ${TREE_COUNT} / 海 ${SEA_COUNT}`);
+  // 统一在最后做 ACES 色调映射 + sRGB 输出（场景先以线性 HDR 进合成器，泛光在线性空间叠加，避免泛光发白、画面发灰）
+  composer.addPass(new OutputPass());
+  // 输出后再做 SMAA 边缘抗锯齿 + 极细抖动（消除深黑天空暗部的 8bit 色带）
+  composer.addPass(new SMAAPass(window.innerWidth, window.innerHeight));
+  composer.addPass(new DitherPass(1 / 255));
+  console.info('[星河圣诞树] 粒子档位', TIER_NAME, `树 ${TREE_COUNT} / 海 ${SEA_COUNT}`, `像素比 ${quality.dpr}`, `画质 ${quality.mode === 'ultra' ? '超清' : '标准'}`);
 
   const root = new THREE.Group();
   scene.add(root);
 
   const starTex = createNeedleStarTexture();
-  const effects = createStarEffects(root, scene, starTex);
-  const veil = createGossamerVeil(root);
-  const polaris = createDiamondPolaris(root, starTex);
-  const diamondSnow = createFallingDiamonds(scene);
-  const heart = createHeartFeature(scene);
-  const dpr = Math.min(window.devicePixelRatio || 1, TIER.dpr);
+  const effects = createStarEffects(root, scene, starTex, quality);
+  const veil = createGossamerVeil(root, quality);
+  const polaris = createDiamondPolaris(root, starTex, quality);
+  const diamondSnow = createFallingDiamonds(scene, quality);
+  const heart = createHeartFeature(scene, quality);
+  const bookTree = createBookTree(root, scene, starTex, camera);
+  const dpr = quality.dpr;
 
   // 1. 脚下浩瀚螺旋银河涟漪星海（38000 颗细沙，慢慢旋转绽开）
   const seaData = buildGalaxySea(SEA_COUNT);
@@ -117,6 +140,7 @@ export function createStarlightScene(container, onWishClick) {
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
   });
+  quality.register(seaMat.uniforms.uPixelRatio);
   const seaPoints = new THREE.Points(seaGeo, seaMat);
   root.add(seaPoints);
 
@@ -142,16 +166,27 @@ export function createStarlightScene(container, onWishClick) {
     uniforms: { uTime: { value: 0 }, uPixelRatio: { value: dpr }, uGrow: { value: 0 }, uSweep: { value: 0 }, uBeat: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending, vertexColors: true,
   });
-  root.add(new THREE.Points(treeGeo, treeMat));
+  quality.register(treeMat.uniforms.uPixelRatio);
+  const treePoints = new THREE.Points(treeGeo, treeMat);
+  root.add(treePoints);
 
-  // 3. 两条极纤细流光银丝
-  const ribbonMat1 = new THREE.LineBasicMaterial({ color: 0xe6f5ff, transparent: true, opacity: 0.3 });
-  const ribbonMat2 = new THREE.LineBasicMaterial({ color: 0xb7e4ff, transparent: true, opacity: 0.16 });
-  const ribbonGeo1 = buildSpiralRibbonGeometry(5.5, 0, 1.035, 420);
-  const ribbonGeo2 = buildSpiralRibbonGeometry(3.8, Math.PI, 1.07, 420);
-  const ribbon1 = new THREE.Line(ribbonGeo1, ribbonMat1);
-  const ribbon2 = new THREE.Line(ribbonGeo2, ribbonMat2);
-  root.add(ribbon1, ribbon2);
+  // 3. 两条极纤细流光银丝（屏幕空间抗锯齿胖线：任意 DPR 下都保持锐利线芯与 1px 羽化）
+  const ribbon1 = createGlowRibbon({ turns: 5.5, phaseOffset: 0, radiusScale: 1.035, steps: 420, color: 0xe6f5ff, opacity: 0.3, width: 1.15, dpr });
+  const ribbon2 = createGlowRibbon({ turns: 3.8, phaseOffset: Math.PI, radiusScale: 1.07, steps: 420, color: 0xb7e4ff, opacity: 0.16, width: 1.0, dpr });
+  root.add(ribbon1.mesh, ribbon2.mesh);
+  quality.register(ribbon1.material.uniforms.uPixelRatio);
+  quality.register(ribbon2.material.uniforms.uPixelRatio);
+  const bufSize = new THREE.Vector2();
+  function syncRibbonResolution() {
+    renderer.getDrawingBufferSize(bufSize);
+    ribbon1.setResolution(bufSize.x, bufSize.y);
+    ribbon2.setResolution(bufSize.x, bufSize.y);
+  }
+  syncRibbonResolution();
+
+  // 树顶切面钻石（八面体几何，随北极星一起绽放）
+  const apexDiamond = createApexDiamond(root, new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0));
+  let apexEnabled = true;
 
   // 4. 心愿星：每一句心愿是一颗挂在树上的发光星点（短句由 DOM 浮层跟随投影）
   const wishGroup = new THREE.Group();
@@ -216,8 +251,8 @@ export function createStarlightScene(container, onWishClick) {
     treeMat.uniforms.uSweep.value = 0;
     seaMat.uniforms.uSeaReveal.value = 0;
     seaMat.uniforms.uPulseR.value = 0;
-    ribbonGeo1.setDrawRange(0, 0);
-    ribbonGeo2.setDrawRange(0, 0);
+    ribbon1.setProgress(0);
+    ribbon2.setProgress(0);
     veil.update(0, 0);
     effects.resetTrail();
     heart.reset();
@@ -231,8 +266,8 @@ export function createStarlightScene(container, onWishClick) {
       treeMat.uniforms.uSweep.value = 1.2;
       seaMat.uniforms.uSeaReveal.value = 1;
       seaMat.uniforms.uPulseR.value = 28;
-      ribbonGeo1.setDrawRange(0, 421);
-      ribbonGeo2.setDrawRange(0, 421);
+      ribbon1.setProgress(1);
+      ribbon2.setProgress(1);
       veil.update(1, 1);
       effects.updateLeadStar(1, false, 0, false);
     }
@@ -252,13 +287,15 @@ export function createStarlightScene(container, onWishClick) {
     scene.background.set(th.sceneBg);
     scene.fog.color.set(th.sceneBg);
 
-    ribbonMat1.color.set(th.ribbonColor);
-    ribbonMat2.color.set(th.accent);
+    ribbon1.setColor(th.ribbonColor);
+    ribbon2.setColor(th.accent);
     veil.setTheme(th);
     polaris.setTheme(th);
+    apexDiamond.setTheme(th);
     diamondSnow.setTheme(th);
     effects.setEffectTheme(key, th);
     heart.setTheme(th);
+    bookTree.setTheme(th);
     wishSprites.forEach((sp) => sp.material.color.set(th.accent));
 
     const tc = new THREE.Color();
@@ -281,14 +318,18 @@ export function createStarlightScene(container, onWishClick) {
   }
 
   function setShape(key) {
-    if (!shapes[key]) return;
+    const isBook = key === 'book';
+    if (!isBook && !shapes[key]) return;
     activeShape = key;
-    targetPos = shapes[key];
+    bookTree.setActive(isBook);
+    treePoints.visible = !isBook;
+    if (!isBook) targetPos = shapes[key];
     const isTree = key === 'tree';
-    ribbon1.visible = isTree;
-    ribbon2.visible = isTree;
+    ribbon1.mesh.visible = isTree;
+    ribbon2.mesh.visible = isTree;
     veil.group.visible = isTree;
     polaris.group.visible = isTree;
+    apexEnabled = isTree;
     wishGroup.visible = isTree;
     if (!isTree && introTime < LEAD_END) {
       introTime = LEAD_END + 1.5;
@@ -325,11 +366,20 @@ export function createStarlightScene(container, onWishClick) {
     }
   }
 
+  // 像素比变化（浏览器缩放 / 拖到另一块缩放屏 / 超清档切换）时同步渲染器、合成器与所有点精灵材质
+  quality.onChange((d) => {
+    renderer.setPixelRatio(d);
+    composer.setPixelRatio(d);
+    syncRibbonResolution();
+  });
+
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer.setSize(window.innerWidth, window.innerHeight);
+    quality.sync();
+    syncRibbonResolution();
   });
 
   // 心愿星投影到屏幕坐标（供 DOM 标签跟随 / 点击命中）
@@ -344,7 +394,7 @@ export function createStarlightScene(container, onWishClick) {
         index: a.wishIndex,
         x: (projVec.x * 0.5 + 0.5) * window.innerWidth,
         y: (-projVec.y * 0.5 + 0.5) * window.innerHeight,
-        visible: a.arrived && a.sprite.scale.x > 0.25 && projVec.z < 1,
+        visible: activeShape === 'tree' && a.arrived && a.sprite.scale.x > 0.25 && projVec.z < 1,
       };
     });
   }
@@ -389,9 +439,9 @@ export function createStarlightScene(container, onWishClick) {
     } else {
       seaMat.uniforms.uRingA.value = 0;
     }
-    if (bloomPass) bloomPass.strength = 0.42 + ctrl.pulse * 0.34;
-    ribbonMat1.opacity = 0.3 + ctrl.pulse * 0.38;
-    ribbonMat2.opacity = 0.16 + ctrl.pulse * 0.3;
+    if (bloomPass) bloomPass.strength = BLOOM_STRENGTH + ctrl.pulse * 0.3;
+    ribbon1.setOpacity(0.3 + ctrl.pulse * 0.38);
+    ribbon2.setOpacity(0.16 + ctrl.pulse * 0.3);
 
     // 1. 银河星海从容旋转绽开（0 ~ 3.8s）
     const seaRaw = Math.min(1, introTime / SEA_DUR);
@@ -406,14 +456,14 @@ export function createStarlightScene(container, onWishClick) {
       const p = (introTime - LEAD_START) / LEAD_DUR;
       grow = 0.25 * p + 0.75 * (0.5 - 0.5 * Math.cos(p * Math.PI));
       treeMat.uniforms.uGrow.value = grow;
-      ribbonGeo1.setDrawRange(0, Math.floor(grow * 421));
-      ribbonGeo2.setDrawRange(0, Math.floor(Math.max(0, grow - 0.06) / 0.94 * 421));
+      ribbon1.setProgress(grow);
+      ribbon2.setProgress(Math.max(0, grow - 0.06) / 0.94);
       effects.updateLeadStar(grow, true, 1.0, true);
     } else {
       grow = 1.0;
       treeMat.uniforms.uGrow.value = 1.0;
-      ribbonGeo1.setDrawRange(0, 421);
-      ribbonGeo2.setDrawRange(0, 421);
+      ribbon1.setProgress(1);
+      ribbon2.setProgress(1);
       const after = introTime - LEAD_END;
       if (!introLandedBurst && activeShape === 'tree') {
         introLandedBurst = true;
@@ -444,6 +494,7 @@ export function createStarlightScene(container, onWishClick) {
 
     invRootQuat.copy(root.quaternion).invert();
     polaris.update(elapsed, starOpacity, starScale, invRootQuat, camera.quaternion, rhythm);
+    apexDiamond.update(elapsed, starOpacity * (apexEnabled ? 1 : 0), starScale, rhythm);
 
     const posArr = treeGeo.attributes.position.array;
     const speed = Math.min(1, dt * 3.6);
@@ -474,6 +525,7 @@ export function createStarlightScene(container, onWishClick) {
             a.arrived = true;
             a.flash = 1;
             effects.emitSparkBurst(a.pos.x, a.pos.y, a.pos.z, 18, 0.85, 0.12);
+            hooks.onWishArrive?.(); // 心愿星到位（供轻音效 / 外部事件挂接）
           }
         }
       }
@@ -489,14 +541,33 @@ export function createStarlightScene(container, onWishClick) {
     diamondSnow.update(dt, elapsed, rhythm);
     effects.updateTransients(dt, elapsed);
     heart.update(dt, elapsed, rhythm);
+    bookTree.update(dt, elapsed, rhythm, ctrl.pulse);
     composer.render();
+    // 帧时监控：卡顿自动降分辨率、稳定后慢慢回升（跳过开场着色器编译抖动）
+    if (elapsed > 2) quality.reportFrame(dt * 1000);
   }
   animate();
+
+  // 书堆形态：把屏幕点击换算成射线，拾取具体某一本书（返回 booksData.js 索引，-1 为未命中）
+  const bookRaycaster = new THREE.Raycaster();
+  const bookNdc = new THREE.Vector2();
+  function pickBook(clientX, clientY) {
+    if (activeShape !== 'book') return -1;
+    const rect = container.getBoundingClientRect();
+    bookNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    bookNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    bookRaycaster.setFromCamera(bookNdc, camera);
+    return bookTree.pick(bookRaycaster);
+  }
 
   return {
     setTheme, setShape, replayIntro, setWishes, onBeat,
     getWishScreenPositions, hitTestWish,
+    pickBook,
     getCanvas: () => renderer.domElement,
+    quality,
+    // 关闭 preserveDrawingBuffer 后，导出海报 / 录制视频前先同步渲染一帧再读回画布
+    renderSync: () => composer.render(),
     triggerDiamondRain: () => effects.triggerDiamondRain(8.0),
     triggerAuroraRise: () => effects.triggerAuroraRise(7.5),
     spawnFirework: () => effects.spawnFirework(),
@@ -506,6 +577,7 @@ export function createStarlightScene(container, onWishClick) {
       effects.emitSparkBurst(0, 6.6, 4.2, 110, 1.25, 0.25);
       setTimeout(() => effects.emitSparkBurst(0, 6.6, 4.2, 70, 0.9, 0.2), 320);
     },
+    resetHeart: () => { heart.reset(); },
     ctrl,
   };
 }

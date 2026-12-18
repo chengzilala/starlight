@@ -80,18 +80,28 @@ function drawStars(ctx, stars, color, t) {
   ctx.globalAlpha = 1;
 }
 
-// 沿圆弧排布的弧形题字（与首页顶部弧形标题呼应）
+// 沿圆弧排布的弧形题字（与首页顶部弧形标题呼应）；字多（如「Dear，名字」）时自动缩小字号
 function drawArcTitle(ctx, text, cx, baseY, accent) {
   const str = String(text || '').trim() || '满目星河';
   const chars = Array.from(str);
   const R = 520;
   const gap = 10;
+  const MAX_TOTAL = 760;
   ctx.save();
-  ctx.font = `400 94px ${FONT_DISPLAY}`;
+  let fontSize = 94;
+  const measure = () => {
+    ctx.font = `400 ${fontSize}px ${FONT_DISPLAY}`;
+    const widths = chars.map((c) => ctx.measureText(c).width);
+    const total = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
+    return { widths, total };
+  };
+  let { widths, total } = measure();
+  while (total > MAX_TOTAL && fontSize > 36) {
+    fontSize -= 4;
+    ({ widths, total } = measure());
+  }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const widths = chars.map((c) => ctx.measureText(c).width);
-  const total = widths.reduce((a, b) => a + b, 0) + gap * (chars.length - 1);
   let acc = -total / 2;
   ctx.fillStyle = '#fbf8ff';
   ctx.shadowColor = accent;
@@ -169,7 +179,7 @@ function drawComposition(ctx, st) {
   ctx.fillText('✦  Merry Christmas · 圣诞快乐  ✦', W / 2, 106);
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
-  drawArcTitle(ctx, type.arc, W / 2, 292, accent);
+  drawArcTitle(ctx, name ? `Dear，${name}` : type.arc, W / 2, 292, accent);
 
   ctx.font = `500 28px ${FONT_TEXT}`;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.74)';
@@ -350,6 +360,7 @@ export function createVideoRecorder({ app, hooks = {} }) {
       const now = performance.now();
       startedAt = now;
       state.t = 0;
+      app.renderSync?.();
       drawComposition(ctx, state);
       TIMELINE.forEach((step) => {
         const run = () => { if (!finished) step.run(app); };
@@ -372,6 +383,8 @@ export function createVideoRecorder({ app, hooks = {} }) {
         if (ts - lastDraw < 1000 / FPS - 2) return;
         lastDraw = ts;
         state.t = (performance.now() - startedAt) / 1000;
+        // 画布未开启 preserveDrawingBuffer：每帧读回前先同步渲染一次 WebGL 画面
+        app.renderSync?.();
         drawComposition(ctx, state);
         hooks.onProgress?.(Math.min(state.t, VIDEO_TOTAL), VIDEO_TOTAL);
       };

@@ -8,10 +8,13 @@ import { loadHearts, addHeart, removeHeart, PRESET_HEART_BLESSING, pickPresetBle
 import { ABOUT } from './about.js';
 import { downloadPoster, ensurePosterFonts, POSTER_FORMATS } from './poster.js';
 import { buildStarChart } from './starchart.js';
+import { getXingguan } from './constellations.js';
 import { initA11y } from './a11y.js';
 import { createAutoPlay } from './autoplay.js';
 import { createMusicEngine, SONGS, DEFAULT_SONG } from './music.js';
 import { createVideoRecorder, VIDEO_TOTAL } from './video.js';
+import { createSfx } from './sfx.js';
+import { BOOKS } from './booksData.js';
 
 const $ = (id) => document.getElementById(id);
 const container = $('canvas-container');
@@ -25,15 +28,30 @@ function showToast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2300);
 }
 
-const app = createStarlightScene(container, () => openWishModal());
+// 轻音效（流星 / 点亮 / 心雨）：复用音乐同一套 AudioContext，默认关闭
+const sfx = createSfx({ ensure: () => ensureAudioCtx(), get: () => audioCtx });
+
+const app = createStarlightScene(container, () => openWishModal(), {
+  onWishArrive: () => sfx.play('lit'),
+});
 
 // 1. 鼠标/触控拖拽旋转与滚轮缩放
 let dragging = false, moved = false, lastX = 0, lastY = 0;
+let currentShape = 'tree';
+let lastHoverPick = 0;
 container.addEventListener('pointerdown', (e) => {
   dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
 });
 window.addEventListener('pointermove', (e) => {
-  if (!dragging) return;
+  if (!dragging) {
+    // 书堆形态：悬停到书上时鼠标变成小手，提示可以点开
+    if (currentShape === 'book' && e.pointerType !== 'touch' && performance.now() - lastHoverPick > 70) {
+      lastHoverPick = performance.now();
+      const recipe = app.pickBook(e.clientX, e.clientY);
+      container.style.cursor = recipe >= 0 ? 'pointer' : '';
+    }
+    return;
+  }
   const dx = e.clientX - lastX, dy = e.clientY - lastY;
   if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
   app.ctrl.targetRotY += dx * 0.0065;
@@ -41,7 +59,15 @@ window.addEventListener('pointermove', (e) => {
   lastX = e.clientX; lastY = e.clientY;
 });
 window.addEventListener('pointerup', (e) => {
-  if (dragging && !moved) app.hitTestWish(e.clientX, e.clientY);
+  if (dragging && !moved) {
+    if (currentShape === 'book') {
+      // 点中哪本书，就翻开哪本书
+      const recipe = app.pickBook(e.clientX, e.clientY);
+      if (recipe >= 0) openBookModal(recipe);
+    } else {
+      app.hitTestWish(e.clientX, e.clientY);
+    }
+  }
   dragging = false;
 });
 container.addEventListener('wheel', (e) => {
@@ -49,12 +75,16 @@ container.addEventListener('wheel', (e) => {
   app.ctrl.targetZoom = Math.max(15, Math.min(40, app.ctrl.targetZoom + e.deltaY * 0.016));
 }, { passive: false });
 
-// 2. 四大主题、四大形态、重播点亮与钻石银河雨
+// 2. 四大主题、五大形态、重播点亮与钻石银河雨
 function selectShape(shapeKey, label) {
   document.querySelectorAll('#shapeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === shapeKey));
   document.querySelectorAll('[data-shape-quick]').forEach((b) => b.classList.toggle('active', b.dataset.shapeQuick === shapeKey));
   app.setShape(shapeKey);
-  if (label) showToast(`形态变换：${label}`);
+  currentShape = shapeKey;
+  container.style.cursor = '';
+  if (shapeKey !== 'book') closeBookModal();
+  if (shapeKey === 'book' && label) showToast('形态变换：书堆圣诞树 · 点任意一本书翻开它 📖');
+  else if (label) showToast(`形态变换：${label}`);
 }
 
 function setDockOpen(open) {
@@ -92,6 +122,69 @@ const NONE_TYPE = {
   star: 'MILKY WAY · RA 00h00m00s · DEC ±0°',
 };
 
+// ── 写上名字：顶部整块替换为「Dear，你的名字」（只存本机浏览器，不上传） ──
+const DEAR_KEY = 'xinghe_dear_name';
+const DEAR_MAX_LEN = 12;
+let dearName = '';
+try { dearName = (localStorage.getItem(DEAR_KEY) || '').trim().slice(0, DEAR_MAX_LEN); } catch { /* 无法读 localStorage 时按未设置处理 */ }
+
+// 名字生效时隐藏原题字 / 节庆小字 / 类型标签，只显示 Dear 抬头；清除后恢复
+// （SVG 元素不支持 hidden 属性，统一用 .top-header.dear-on 的 CSS 控制显隐）
+function syncDearHeader() {
+  const on = !!dearName;
+  $('topHeader').classList.toggle('dear-on', on);
+  $('dearTitle').hidden = !on;
+  if (on) $('dearName').textContent = dearName;
+  const label = $('nameBtnLabel');
+  if (label) label.textContent = on ? dearName : '写上名字';
+  $('nameBtn').setAttribute('aria-label', on ? `修改名字（当前：${dearName}）` : '写上你的名字');
+
+  // 心愿 / 祝福弹窗与品牌署名：写了名字就用名字，否则回落到当前人格的默认对象
+  const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || null) : NONE_TYPE;
+  const target = dearName || (type?.to || '');
+  const to = target ? `，送给${target}` : '';
+  $('wishTip').textContent = `写下一句话，它会化成一颗星挂在树上${to}；只保存在这台设备的浏览器里，不上传。`;
+  $('wishInput').placeholder = target ? `写一句想对${target}说的话…（最多 40 字）` : '写下此刻的一句星语…（最多 40 字）';
+  $('heartTip').textContent = `也可以写下一段关于心雨与点亮的祝福——自己写，或替${target || '别人'}写；只保存在这台设备的浏览器里，不上传。`;
+  $('brandMode').textContent = target
+    ? `· 星海成树 · for ${target}`
+    : (currentTypeCode ? '· 星海成树 · 16 型星图' : '· 星海成树');
+}
+
+const nameModal = $('nameModal');
+function openNameModal() {
+  setDockOpen(false);
+  $('nameInput').value = dearName;
+  $('nameClearBtn').hidden = !dearName;
+  nameModal.hidden = false;
+  setTimeout(() => $('nameInput').focus(), 30);
+}
+function closeNameModal() { nameModal.hidden = true; }
+function saveDearName() {
+  const v = $('nameInput').value.trim().slice(0, DEAR_MAX_LEN);
+  if (!v) { showToast('先写下你的姓名或昵称呀'); return; }
+  dearName = v;
+  try { localStorage.setItem(DEAR_KEY, dearName); } catch { /* 隐私模式等无法写入时仅本次生效 */ }
+  syncDearHeader();
+  closeNameModal();
+  showToast(`抬头已写好：Dear，${dearName} ✦`);
+}
+function clearDearName() {
+  dearName = '';
+  try { localStorage.removeItem(DEAR_KEY); } catch { /* 忽略 */ }
+  syncDearHeader();
+  closeNameModal();
+  showToast('已恢复默认抬头');
+}
+$('nameBtn').addEventListener('click', openNameModal);
+$('nameCancelBtn').addEventListener('click', closeNameModal);
+$('nameClearBtn').addEventListener('click', clearDearName);
+$('nameSaveBtn').addEventListener('click', saveDearName);
+nameModal.addEventListener('click', (e) => { if (e.target === nameModal) closeNameModal(); });
+$('nameInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); saveDearName(); }
+});
+
 function markSelected(code) {
   document.querySelectorAll('.mbti-option').forEach((b) => {
     const on = b.dataset.type === code;
@@ -114,23 +207,21 @@ function applyNone({ silent = false, updateUrl = true } = {}) {
 
   document.title = '满目星河 · 星河圣诞树';
   $('arcTitlePath').textContent = NONE_TYPE.arc;
+  $('titlePlain').textContent = NONE_TYPE.arc;
   $('arcTitleSvg').setAttribute('aria-label', NONE_TYPE.arc);
   $('typeTag').hidden = true;
   $('typeMeta').textContent = '星海成树';
-  $('typeTagline').textContent = NONE_TYPE.tagline;
   $('bpCoordTl').textContent = NONE_TYPE.star;
   $('bpCoordTr').textContent = NONE_TYPE.tagline;
 
-  // 不选人格时收起 MBTI 星图档案卡
+  // 不选人格时收起 MBTI 星图档案卡与左侧拉手
   $('typePanel').hidden = true;
+  $('panelTabBtn').hidden = true;
   $('typePanel').setAttribute('aria-label', '星图档案');
   $('panelChart').innerHTML = '';
+  $('panelXingguan').textContent = '';
 
-  $('wishTip').textContent = '写下一句话，它会化成一颗星挂在树上；只保存在这台设备的浏览器里，不上传。';
-  $('wishInput').placeholder = '写下此刻的一句星语…（最多 40 字）';
-  $('heartTip').textContent = '也可以写下一段关于心雨与点亮的祝福——自己写，或替别人写；只保存在这台设备的浏览器里，不上传。';
-  $('brandMode').textContent = '· 星海成树';
-
+  syncDearHeader();
   markSelected('');
 
   if (updateUrl) {
@@ -157,6 +248,7 @@ function applyType(code, { silent = false, updateUrl = true } = {}) {
   // 顶部弧形题字与类型标识
   document.title = `${type.arc} · ${code} 的星河圣诞树`;
   $('arcTitlePath').textContent = type.arc;
+  $('titlePlain').textContent = type.arc;
   $('arcTitleSvg').setAttribute('aria-label', type.arc);
   $('typeTag').hidden = false;
   $('typeTag').textContent = code;
@@ -171,28 +263,29 @@ function applyType(code, { silent = false, updateUrl = true } = {}) {
 
   // 左侧星图档案卡
   $('typePanel').hidden = false;
+  $('panelTabBtn').hidden = false;
   $('typePanel').setAttribute('aria-label', `${code} 星图档案：${type.arc}`);
   $('panelFile').textContent = `STAR FILE / ${String(idx + 1).padStart(2, '0')}`;
   $('panelType').textContent = code;
   $('panelName').textContent = type.arc;
   $('panelRole').textContent = `${type.name} · The ${type.en}`;
   $('panelMotto').textContent = type.motto;
-  // 迷你亮星定位星图：把该型亮星的真实 RA/DEC 画到网格上
+  // 古星官 / 四象（自动匹配，待人工核对）
+  const group = MBTI_GROUPS.find((g) => g.key === type.group);
+  const xg = getXingguan(String(type.star || '').split(/\s+/)[0]);
+  $('panelXingguan').textContent = xg && group
+    ? `星官 · ${xg}　｜　四象 · ${group.siXiang}（${group.dir}方${group.element}）`
+    : '';
+  // 迷你亮星星图：该型亮星真实 RA/DEC + 所属星座连线
   const accent = (THEMES[`mbti_${code}`] || THEMES.intj).accent;
   $('panelChart').innerHTML = buildStarChart(type.star, accent);
-  $('panelChart').setAttribute('aria-label', `${code} 亮星定位星图：${type.star}`);
+  $('panelChart').setAttribute('aria-label', `${code} 亮星星图${xg ? `（${xg}）` : ''}：${type.star}`);
   $('panelFuncs').innerHTML = type.funcs.map(([k, d]) => `<li><b>${k}</b><span>${d}</span></li>`).join('');
   $('panelLetters').innerHTML = type.letters.map(([k, d]) => `<span>${k} ${d}</span>`).join('');
 
-  // 星语弹窗与品牌署名
-  const to = type.to ? `，送给${type.to}` : '';
-  $('wishTip').textContent = `写下一句话，它会化成一颗星挂在树上${to}；只保存在这台设备的浏览器里，不上传。`;
-  $('wishInput').placeholder = type.to ? `写一句想对${type.to}说的话…（最多 40 字）` : '写下此刻的一句星语…（最多 40 字）';
-  $('heartTip').textContent = `也可以写下一段关于心雨与点亮的祝福——自己写，或替${type.to || '别人'}写；只保存在这台设备的浏览器里，不上传。`;
-  $('brandMode').textContent = type.to ? `· 星海成树 · for ${type.to}` : '· 星海成树 · 16 型星图';
-
-  // 入口按钮与弹层选中态
+  // 入口按钮与弹层选中态（星语弹窗与品牌署名统一由 syncDearHeader 更新）
   $('mbtiBtn').textContent = '❖ MBTI 十六型星图';
+  syncDearHeader();
   markSelected(code);
 
   if (updateUrl) {
@@ -216,7 +309,8 @@ function setPanelOpen(open) {
 }
 $('panelTabBtn').addEventListener('click', () => setPanelOpen(true));
 $('panelCloseBtn').addEventListener('click', () => setPanelOpen(false));
-setPanelOpen(true);
+// 默认进入时收起，与右侧菜单一致，只留左侧「✦ 星图」拉手
+setPanelOpen(false);
 
 function buildMbtiPicker() {
   const wrap = $('mbtiGroups');
@@ -227,7 +321,7 @@ function buildMbtiPicker() {
     col.style.setProperty('--group-accent', g.accent);
     const head = document.createElement('div');
     head.className = 'mbti-group-head';
-    head.innerHTML = `<span class="mbti-group-dot"></span><span class="mbti-group-name">${g.name}</span><span class="mbti-group-code">${g.code}</span>`;
+    head.innerHTML = `<span class="mbti-group-dot"></span><span class="mbti-group-name">${g.name}</span><span class="mbti-group-sx" title="四象彩蛋：${g.name} ↔ ${g.siXiang}（${g.dir}方 · ${g.element}）">${g.siXiang}</span><span class="mbti-group-code">${g.code}</span>`;
     const tag = document.createElement('p');
     tag.className = 'mbti-group-tag';
     tag.textContent = g.tag;
@@ -340,6 +434,8 @@ aboutModal.addEventListener('click', (e) => { if (e.target === aboutModal) close
 function triggerReplay() {
   selectShape('tree');
   app.replayIntro();
+  heartLit = false;
+  syncHeartUI();
   const arc = MBTI_BY_CODE[currentTypeCode]?.arc || '满目星河';
   showToast(`星河缓缓绽开，领航星盘旋点亮${arc} ✦`);
 }
@@ -439,6 +535,7 @@ $('wishSendBtn').addEventListener('click', () => {
   wishModal.hidden = true;
   syncWishes(true);
   app.launchWishStar();
+  sfx.play('meteor');
   showToast('星语已点亮，流星正划过树梢 ★');
 });
 
@@ -463,6 +560,18 @@ syncWishes();
 
 // 3.5 点亮一颗心：心形星群 + 心雨 + 预置/访客祝福（只存本机）
 const heartModal = $('heartModal');
+let heartLit = false;
+function syncHeartUI() {
+  const off = $('heartOffBtn');
+  if (off) off.hidden = !heartLit;
+}
+function extinguishHeart({ silent = false } = {}) {
+  if (!heartLit) return;
+  heartLit = false;
+  app.resetHeart();
+  syncHeartUI();
+  if (!silent) showToast('已熄灭这颗心');
+}
 let hearts = loadHearts();
 // 祝福墙默认随机加载 4–5 条预置祝福（页面每次打开随机抽，不占本地存储）
 const presetHearts = pickPresetBlessings(4 + Math.floor(Math.random() * 2));
@@ -534,13 +643,23 @@ function openHeartModal() {
   setDockOpen(false);
   renderHearts();
   heartModal.hidden = false;
+  heartLit = true;
   app.triggerHeart();
+  sfx.play('heart');
+  syncHeartUI();
   showToast('心雨落下，一颗心被点亮了 ♥');
   setTimeout(() => $('heartInput').focus(), 30);
 }
-function closeHeartModal() { heartModal.hidden = true; }
+function closeHeartModal() {
+  heartModal.hidden = true;
+  extinguishHeart({ silent: true });
+}
 
 $('heartBtn').addEventListener('click', openHeartModal);
+$('heartOffBtn').addEventListener('click', () => {
+  heartModal.hidden = true;
+  extinguishHeart();
+});
 $('heartCloseBtn').addEventListener('click', closeHeartModal);
 $('heartCancelBtn').addEventListener('click', closeHeartModal);
 heartModal.addEventListener('click', (e) => { if (e.target === heartModal) closeHeartModal(); });
@@ -553,7 +672,10 @@ $('heartSendBtn').addEventListener('click', () => {
   $('heartAuthor').value = '';
   heartModal.hidden = true;
   renderHearts();
+  heartLit = true;
   app.triggerHeart();
+  sfx.play('heart');
+  syncHeartUI();
   showToast('祝福已留下，心雨正缓缓落下 ♥');
 });
 $('heartInput').addEventListener('keydown', (e) => {
@@ -562,6 +684,7 @@ $('heartInput').addEventListener('keydown', (e) => {
 $('heartAuthor').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') $('heartSendBtn').click();
 });
+syncHeartUI();
 renderHearts();
 
 // 4. 分享海报（纯前端 canvas 合成 PNG）
@@ -589,12 +712,32 @@ $('posterFormatGroup').addEventListener('click', (e) => {
   showToast(`海报版式：${btn.textContent.trim()}`);
 });
 
+// 画质档：标准（原生像素）/ 超清（1.35× 超采样）；卡顿会自动降分辨率保帧率
+function syncQualityUI() {
+  const mode = app.quality?.mode || 'standard';
+  document.querySelectorAll('#qualityGroup .pill').forEach((b) => {
+    const on = b.dataset.quality === mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+syncQualityUI();
+$('qualityGroup').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-quality]');
+  if (!btn || !app.quality) return;
+  app.quality.setMode(btn.dataset.quality);
+  syncQualityUI();
+  showToast(btn.dataset.quality === 'ultra' ? '画质：超清（1.35× 超采样）' : '画质：标准（原生像素）');
+});
+
 async function makePoster() {
   const theme = THEMES[currentThemeKey] || THEMES.mbti_INTJ;
   const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || MBTI_BY_CODE.INTJ) : NONE_TYPE;
   try {
     await ensurePosterFonts();
-    downloadPoster({ canvas: app.getCanvas(), wishes, accent: theme.accent, theme, type, format: posterFormat });
+    // 画布关闭了 preserveDrawingBuffer：导出前同步渲染一帧，保证读回的是当前完整画面
+    app.renderSync?.();
+    downloadPoster({ canvas: app.getCanvas(), wishes, accent: theme.accent, theme, type, format: posterFormat, dearName });
     showToast(`海报已生成（${posterFormat}），正在下载 ⎙`);
   } catch (err) {
     console.error('[星河圣诞树] 海报生成失败', err);
@@ -603,6 +746,27 @@ async function makePoster() {
 }
 $('posterBtn').addEventListener('click', makePoster);
 $('quickPosterBtn').addEventListener('click', makePoster);
+
+// 书堆形态：点开一本书的弹层（左侧简介、右侧书中金句与圣诞祝语）
+const bookModal = $('bookModal');
+function openBookModal(recipe) {
+  const b = BOOKS[recipe];
+  if (!b) return;
+  $('bookTitle').textContent = `《${b.title}》`;
+  $('bookAuthor').textContent = `${b.author} 著`;
+  $('bookIntro').textContent = b.intro;
+  $('bookQuote').textContent = b.quote;
+  $('bookQuoteFrom').textContent = `—— ${b.quoteFrom || b.author}`;
+  $('bookBlessing').textContent = b.blessing;
+  const dot = $('bookDot');
+  dot.style.background = b.bg;
+  dot.style.color = b.ink;
+  bookModal.hidden = false;
+  $('bookCloseBtn').focus();
+}
+function closeBookModal() { $('bookModal').hidden = true; }
+$('bookCloseBtn').addEventListener('click', closeBookModal);
+bookModal.addEventListener('click', (e) => { if (e.target === bookModal) closeBookModal(); });
 
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
@@ -614,9 +778,14 @@ window.addEventListener('keydown', (e) => {
     heartModal.hidden = true;
     $('mbtiModal').hidden = true;
     aboutModal.hidden = true;
+    bookModal.hidden = true;
     closeVideoModal();
   }
 });
+
+// URL 参数 ?shape= 指定的初始形态（指定时不再自动巡演，直接展示该形态）
+const URL_SHAPE = (new URLSearchParams(location.search).get('shape') || '').toLowerCase();
+const HAS_URL_SHAPE = ['ring', 'galaxy', 'nebula', 'book'].includes(URL_SHAPE);
 
 // 初始化 16 型星图：支持 ?type=INFP 直接分享某一型、?type=none 不选人格，默认 INTJ
 buildMbtiPicker();
@@ -624,17 +793,25 @@ buildMbtiPicker();
   const code = (new URLSearchParams(location.search).get('type') || '').toUpperCase();
   if (code === 'NONE') applyNone({ silent: true, updateUrl: false });
   else applyType(MBTI_BY_CODE[code] ? code : 'INTJ', { silent: true, updateUrl: false });
+  // 支持 ?shape=book / ring / galaxy / nebula 直接进入某一形态（默认星钻圣诞树）
+  if (HAS_URL_SHAPE) selectShape(URL_SHAPE);
 }
 
-// 5. 音乐律动（欢乐颂默认 / 八音盒 / 本地音乐，全程离线）
+// 5. 音乐律动（欢乐颂默认 / 八音盒 / 圣诞快乐 / 本地音乐，全程离线）
 let audioCtx = null, analyser = null, audioEl = null;
-let audioMode = 'off'; // 'off' | 'ode' | 'box' | 'file'
+let audioMode = 'off'; // 'off' | 'ode' | 'box' | 'merry' | 'file'
 let currentSong = DEFAULT_SONG;
-let lastSource = DEFAULT_SONG; // 'ode' | 'box' | 'file'
+let lastSource = DEFAULT_SONG; // 'ode' | 'box' | 'merry' | 'file'
 const simEnergy = { bass: 0, mid: 0, treble: 0 };
 
 async function ensureAudioCtx(waitMs = 0) {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    // 浏览器的自动播放解锁是异步的：一旦 AudioContext 变为运行态，巡演中音乐立刻补上
+    audioCtx.addEventListener('statechange', () => {
+      if (audioCtx.state === 'running' && autoPlay?.isActive() && audioMode === 'off') startMusic();
+    });
+  }
   if (audioCtx.state === 'suspended') {
     const resumed = audioCtx.resume().catch(() => {});
     if (waitMs > 0) await Promise.race([resumed, new Promise((r) => setTimeout(r, waitMs))]);
@@ -643,14 +820,8 @@ async function ensureAudioCtx(waitMs = 0) {
   return audioCtx.state === 'running';
 }
 
-const musicHintBtn = $('musicHint');
-function setMusicHint(show) {
-  if (musicHintBtn) musicHintBtn.hidden = !show;
-}
-
 function syncMusicUI() {
   const on = audioMode !== 'off';
-  if (on) setMusicHint(false);
   const label = audioMode === 'file' ? '本地音乐' : SONGS[currentSong].name;
   $('musicBtn').textContent = `♪ ${label}律动：${on ? '开' : '关'}`;
   $('musicBtn').classList.toggle('active', on);
@@ -695,6 +866,7 @@ async function startSynthSong(songId, { waitMs = 0 } = {}) {
 const MUSIC_TOAST = {
   ode: '贝多芬《欢乐颂》已响起，看整片星河随节拍起舞 ♪',
   box: '八音盒已开启，看星海轻轻律动 ♪',
+  merry: '坂本龙一《圣诞快乐，劳伦斯先生》已响起，看星海随琴声起舞 ♪',
 };
 
 async function startMusic({ waitMs = 0 } = {}) {
@@ -716,7 +888,7 @@ async function startMusic({ waitMs = 0 } = {}) {
   return true;
 }
 
-// 自动巡演进场先尝试开音乐；被浏览器拦截（无手势）则返回 false，等首次点击 / 按键补开
+// 自动巡演进场先尝试开音乐；若浏览器策略拦截，则在其后首次点击 / 按键时自动补开（无提示）
 function tryAutoStartMusic() {
   if (audioMode !== 'off') return Promise.resolve(true);
   return startMusic({ waitMs: 180 });
@@ -725,13 +897,6 @@ function tryAutoStartMusic() {
 $('musicBtn').addEventListener('click', async () => {
   if (audioMode !== 'off') { stopAllAudio(); return; }
   await startMusic();
-});
-
-// 音乐轻提示：点它（或画面任意处）即解锁声音
-musicHintBtn?.addEventListener('click', async () => {
-  if (audioMode !== 'off') { setMusicHint(false); return; }
-  await startMusic();
-  if (audioMode === 'off') setMusicHint(true);
 });
 
 $('songGroup').addEventListener('click', async (e) => {
@@ -774,6 +939,26 @@ $('musicFileInput').addEventListener('change', async (e) => {
 
 syncMusicUI();
 
+// 轻音效开关（音乐与律动组内，默认关闭，记在本机）
+function syncSfxUI() {
+  const on = sfx.isEnabled();
+  const btn = $('sfxBtn');
+  btn.textContent = `✦ 轻音效：${on ? '开' : '关'}`;
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
+}
+$('sfxBtn').addEventListener('click', async () => {
+  const next = !sfx.isEnabled();
+  sfx.setEnabled(next);
+  if (next) {
+    await ensureAudioCtx();
+    sfx.play('lit'); // 开启时当场试听一声
+  }
+  syncSfxUI();
+  showToast(next ? '轻音效已开启：流星 / 点亮 / 心雨会有轻声 ✦' : '轻音效已关闭');
+});
+syncSfxUI();
+
 let beatGlow = 0, lastBeatGlowWritten = -1;
 const freqData = new Uint8Array(128);
 (function tickBeat() {
@@ -789,7 +974,7 @@ const freqData = new Uint8Array(128);
     tBass = Math.min(1.25, Math.pow(bSum / (7 * 255), 1.1) * 1.7);
     tMid = Math.min(1.15, (mSum / (21 * 255)) * 1.6);
     tTreble = Math.min(1.15, (hSum / (40 * 255)) * 1.8);
-  } else if (audioMode === 'ode' || audioMode === 'box') {
+  } else if (audioMode === 'ode' || audioMode === 'box' || audioMode === 'merry') {
     simEnergy.bass *= 0.94;
     simEnergy.mid *= 0.95;
     simEnergy.treble *= 0.925;
@@ -839,11 +1024,10 @@ function restoreShowLook() {
 // 每幕时长都取自现有功能自身参数：总时长 = 开场 + 各幕累加，不写死
 const SHOW_DUR = {
   intro: 11,      // 开场点亮：scene.js LEAD_END 9.4s 落定 + 余韵约 1.6s
-  theme: 4.5,     // 主题 / 形态展示停留（状态切换无内置时长，取 4.5s 够看清变化）
+  shape: 4.5,     // 形态展示停留（形态切换无内置时长，取 4.5s 够看清变化）
   rain: 8,        // 钻石银河雨：scene.js triggerDiamondRain(8.0)
   aurora: 7.5,    // 极光星潮：effects.js triggerAuroraRise(7.5)
   firework: 3.6,  // 一朵五彩烟花：粒子寿命约 2.6s + 扩散
-  heart: 6.5,     // 点亮一颗心 · 心雨：heart.js rainRemaining 6.5s
   wish: 5.6,      // 许愿流星：螺旋 1/0.48≈2.1s + 终点烟花约 3.5s
 };
 
@@ -855,9 +1039,11 @@ function buildAutoSteps() {
     t += dur;
   };
 
-  add(SHOW_DUR.theme, () => { app.setTheme('champagne'); selectShape('ring'); showToast('自动巡演 · 香槟金钻 · 璀璨星环 ◎'); });
-  add(SHOW_DUR.theme, () => { app.setTheme('rose'); selectShape('galaxy'); showToast('自动巡演 · 玫瑰粉钻 · 银河漩涡'); });
-  add(SHOW_DUR.theme, () => { app.setTheme('emerald'); selectShape('nebula'); showToast('自动巡演 · 祖母绿夜 · 散落星云 ✧'); });
+  // 巡演只切形态、不改配色：一个人格 / 已选主题对应固定颜色，颜色始终归位
+  add(SHOW_DUR.shape, () => { restoreShowLook(); selectShape('ring'); showToast('自动巡演 · 璀璨星环 ◎'); });
+  add(SHOW_DUR.shape, () => { selectShape('galaxy'); showToast('自动巡演 · 银河漩涡'); });
+  add(SHOW_DUR.shape, () => { selectShape('nebula'); showToast('自动巡演 · 散落星云 ✧'); });
+  add(SHOW_DUR.shape, () => { selectShape('book'); showToast('自动巡演 · 书堆圣诞树 ▤'); });
   add(SHOW_DUR.rain, () => {
     restoreShowLook();
     app.triggerDiamondRain();
@@ -873,10 +1059,10 @@ function buildAutoSteps() {
     afterShow(560, () => app.spawnFirework());
     showToast('自动巡演 · 盛大五彩烟花 ✺');
   });
-  add(SHOW_DUR.heart, () => { app.triggerHeart(); showToast('自动巡演 · 点亮一颗心，心雨落下 ♥'); });
+  // 点亮一颗心由用户主动触发，不放进巡演，避免首页默认出现爱心且长期不散
   add(SHOW_DUR.wish, () => { app.launchWishStar(); showToast('自动巡演 · 流星划过树梢，点亮心愿星 ★'); });
   add(SHOW_DUR.rain, () => {
-    app.setTheme('champagne');
+    restoreShowLook();
     selectShape('ring');
     app.triggerDiamondRain();
     app.spawnFirework();
@@ -894,11 +1080,9 @@ autoPlay = createAutoPlay({
     isOn: () => audioMode !== 'off',
     tryStart: async () => {
       const ok = await tryAutoStartMusic();
-      // 被浏览器自动播放策略拦截：显示轻提示，点画面任意处即开音乐
-      setMusicHint(!ok);
       return ok;
     },
-    stop: () => { stopAllAudio(); setMusicHint(false); },
+    stop: () => { stopAllAudio(); },
   },
   onState: (state) => {
     if (state === 'start') {
@@ -906,8 +1090,8 @@ autoPlay = createAutoPlay({
       return;
     }
     syncAutoUI(false);
-    setMusicHint(false);
     restoreShowLook();
+    extinguishHeart({ silent: true });
     showToast(state === 'finish' ? '自动巡演结束，星河交还给你 ✦' : '自动巡演已停止，星河交还给你 ✦');
   },
 });
@@ -919,7 +1103,9 @@ function toggleAutoShow() {
   }
   restoreShowLook();
   app.replayIntro();
-  showToast('自动巡演开始 · 轻点画面，音乐随星海响起 ♪');
+  heartLit = false;
+  syncHeartUI();
+  showToast('自动巡演开始，星河为你开场 ✦');
   autoPlay.start();
 }
 autoQuickBtn.addEventListener('click', toggleAutoShow);
@@ -927,7 +1113,7 @@ autoDockBtn.addEventListener('click', toggleAutoShow);
 
 // 进页自动开始；系统开启「减少动态效果」时不自动播放（仍可手动点按钮开启）
 const PREFERS_REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-if (!PREFERS_REDUCED) toggleAutoShow();
+if (!PREFERS_REDUCED && !HAS_URL_SHAPE) toggleAutoShow();
 
 // 7. 分享短视频：默认关闭，进弹层输入名字后才开始播放并录制（纯本机合成，不上传）
 const videoModal = $('videoModal');
@@ -986,6 +1172,8 @@ function revokeVideoPreview() {
 function openVideoModal() {
   const type = currentTypeCode ? (MBTI_BY_CODE[currentTypeCode] || MBTI_BY_CODE.INTJ) : NONE_TYPE;
   $('videoBlessing').placeholder = `一句祝福（可留空，默认：${type.motto}）`;
+  // 已在页面顶部写了名字时，短视频的名字默认带上它（仍可改或清空）
+  if (dearName && !$('videoName').value.trim()) $('videoName').value = dearName;
   videoModal.hidden = false;
   if (lastVideoResult && lastPreviewUrl) setVideoUi('result');
   else setVideoUi('setup');
@@ -1036,6 +1224,10 @@ async function startVideo() {
     setVideoUi('setup');
     showToast(err?.message || '短视频生成失败，请刷新后再试');
   }
+  // 录制脚本里的心雨只属于短片，结束后把实时画面恢复干净
+  app.resetHeart();
+  heartLit = false;
+  syncHeartUI();
 }
 
 function downloadVideo() {

@@ -21,7 +21,7 @@ export function initA11y() {
   }
 
   // 3. 弹窗焦点：打开前记下来源，关闭后还原；Tab 锁在弹窗内（心愿 / 点亮一颗心 / MBTI 弹窗通用）
-  ['wishModal', 'heartModal', 'mbtiModal', 'aboutModal', 'videoModal'].forEach((id) => {
+  ['wishModal', 'heartModal', 'nameModal', 'mbtiModal', 'aboutModal', 'videoModal'].forEach((id) => {
     const modal = document.getElementById(id);
     if (!modal) return;
     let opener = null;

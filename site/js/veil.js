@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { TREE_BASE_Y, TREE_HEIGHT, TREE_BASE_R } from './config.js';
 
 // 1. 圣诞树外圈「丰盈碎钻笼罩轻纱」（24000 颗无硬边界羽化悬浮碎钻粉 + 柔和钻雾）
-export function createGossamerVeil(root) {
+export function createGossamerVeil(root, quality = null) {
   const veilGroup = new THREE.Group();
   root.add(veilGroup);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = quality?.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
   const COUNT = 24000;
   const pos = new Float32Array(COUNT * 3);
   const heights = new Float32Array(COUNT);
@@ -53,6 +53,7 @@ export function createGossamerVeil(root) {
       varying float vAlpha;
       varying float vKind;
       varying float vSpark;
+      varying float vPointPx;
       void main() {
         float rev = smoothstep(aHeight - 0.08, aHeight + 0.05, uGrow);
         vec3 p = position;
@@ -67,14 +68,15 @@ export function createGossamerVeil(root) {
         vKind = aKind;
         vSpark = flash;
 
-        float isMist = step(0.8, aKind);
-        float baseAlpha = mix(0.38 + 0.54 * tw + flash * 0.48, 0.095 + 0.08 * tw, isMist);
+        float isMist = step(0.88, aKind);
+        float baseAlpha = mix(0.4 + 0.54 * tw + flash * 0.48, 0.05 + 0.045 * tw, isMist);
         vAlpha = rev * outerFade * baseAlpha * (1.0 + uBeat * 0.22);
 
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        float rawSz = mix(1.6 + 1.85 * tw + flash * 2.8 + uBeat * 1.1, 6.2 + 5.2 * tw, isMist);
-        float maxPx = mix(6.8, 14.0, isMist);
+        float rawSz = mix(1.6 + 1.85 * tw + flash * 2.8 + uBeat * 1.1, 5.0 + 4.2 * tw, isMist);
+        float maxPx = mix(6.8, 11.0, isMist);
         gl_PointSize = rev > 0.01 ? clamp(rawSz * uPixelRatio * (25.0 / max(1.0, -mv.z)), 1.15, maxPx) : 0.0;
+        vPointPx = gl_PointSize;
         gl_Position = projectionMatrix * mv;
       }
     `,
@@ -84,14 +86,19 @@ export function createGossamerVeil(root) {
       varying float vAlpha;
       varying float vKind;
       varying float vSpark;
+      varying float vPointPx;
       void main() {
         if (vAlpha < 0.005) discard;
         vec2 uv = gl_PointCoord - 0.5;
         float d = length(uv);
         if (d > 0.5) discard;
 
-        float isMist = step(0.8, vKind);
-        float gemCore = exp(-d * d * 40.0);
+        float isMist = step(0.88, vKind);
+        // 碎钻粒子用解析抗锯齿硬核，高 DPR 下轮廓干净不发虚
+        float px = max(vPointPx, 1.0);
+        float aa = 1.4 / px;
+        float hardCore = 1.0 - smoothstep(0.64 - aa, 0.64 + aa, d * 2.0);
+        float gemCore = max(hardCore, exp(-d * d * 62.0) + 0.14 * exp(-d * d * 14.0));
         float cH = exp(-abs(uv.y) * 44.0) * exp(-abs(uv.x) * 7.2);
         float cV = exp(-abs(uv.x) * 44.0) * exp(-abs(uv.y) * 7.2);
         float gemShape = clamp(gemCore + (cH + cV) * 0.78 * (0.25 + 0.75 * vSpark), 0.0, 1.0);
@@ -114,6 +121,7 @@ export function createGossamerVeil(root) {
     },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
+  quality?.register(veilMat.uniforms.uPixelRatio);
 
   veilGroup.add(new THREE.Points(geo, veilMat));
   return {
@@ -128,7 +136,7 @@ export function createGossamerVeil(root) {
 }
 
 // 2. 树顶「满钻镶嵌碎钻北极星」（480 颗独立闪耀火彩的小碎钻）
-export function createDiamondPolaris(root, starTex) {
+export function createDiamondPolaris(root, starTex, quality = null) {
   const starGroup = new THREE.Group();
   starGroup.position.set(0, TREE_BASE_Y + TREE_HEIGHT + 0.52, 0);
   root.add(starGroup);
@@ -189,9 +197,10 @@ export function createDiamondPolaris(root, starTex) {
         gl_FragColor = vec4(col, shape * vAlpha);
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uOpacity: { value: 0 }, uBeat: { value: 0 } },
+    uniforms: { uTint: { value: new THREE.Color('#c8ebff') }, uTime: { value: 0 }, uPixelRatio: { value: quality?.dpr ?? Math.min(window.devicePixelRatio || 1, 2) }, uOpacity: { value: 0 }, uBeat: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
+  quality?.register(mat.uniforms.uPixelRatio);
   const gemStarPoints = new THREE.Points(geo, mat);
   starGroup.add(gemStarPoints);
 
@@ -215,7 +224,7 @@ export function createDiamondPolaris(root, starTex) {
 }
 
 // 3. 漫天飘落「碎钻星雪」（替代普通圆糊雪花：1600 颗带棱角与旋转十字火彩的细碎钻石飘落）
-export function createFallingDiamonds(scene) {
+export function createFallingDiamonds(scene, quality = null) {
   const COUNT = 1600;
   const pos = new Float32Array(COUNT * 3);
   const speeds = new Float32Array(COUNT);
@@ -265,9 +274,10 @@ export function createFallingDiamonds(scene) {
         gl_FragColor = vec4(col, shape * clamp(0.52 + 0.48 * vGlint, 0.0, 0.98));
       }
     `,
-    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) }, uBeat: { value: 0 } },
+    uniforms: { uTint: { value: new THREE.Color('#cceaff') }, uTime: { value: 0 }, uPixelRatio: { value: quality?.dpr ?? Math.min(window.devicePixelRatio || 1, 2) }, uBeat: { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.NormalBlending,
   });
+  quality?.register(mat.uniforms.uPixelRatio);
   scene.add(new THREE.Points(geo, mat));
 
   return {

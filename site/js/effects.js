@@ -123,11 +123,11 @@ function createSparkPool(parent, maxCount, dpr) {
   }
 
   function clear() { life.fill(0); geo.attributes.aLife.needsUpdate = true; }
-  return { spawnOne, step, clear };
+  return { spawnOne, step, clear, mat };
 }
 
-export function createStarEffects(root, scene, starTex) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+export function createStarEffects(root, scene, starTex, quality = null) {
+  const dpr = quality?.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
   let activeThemeKey = 'intj';
 
   // 1. 领航星主体 + 碎钻炸裂火花池
@@ -140,6 +140,7 @@ export function createStarEffects(root, scene, starTex) {
   root.add(leadSprite);
 
   const leadPool = createSparkPool(root, 900, dpr);
+  quality?.register(leadPool.mat.uniforms.uPixelRatio);
 
   function emitSparkBurst(x, y, z, count, speedMul = 1.0, upward = 0.0) {
     const palette = THEMES[activeThemeKey].treeColors;
@@ -174,6 +175,7 @@ export function createStarEffects(root, scene, starTex) {
   const METEOR_COUNT = 26;
   const meteors = Array.from({ length: METEOR_COUNT }, () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, active: false, wait: 0 }));
   const rainPool = createSparkPool(scene, 3600, dpr);
+  quality?.register(rainPool.mat.uniforms.uPixelRatio);
   let rainRemaining = 0;
 
   function respawnMeteor(m, staggered = false) {
@@ -212,6 +214,7 @@ export function createStarEffects(root, scene, starTex) {
 
   // 4. 超大丰满层层叠叠「五颜六色三层高定碎钻牡丹烟花」（520 颗/朵，画面左右高空盛大绽放，4 主题通用）
   const fwPool = createSparkPool(scene, 7200, dpr);
+  quality?.register(fwPool.mat.uniforms.uPixelRatio);
   let fwSideToggle = -1;
 
   function spawnFirework(customOrigin) {

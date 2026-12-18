@@ -112,8 +112,8 @@ function createHeartRainTexture() {
   return tex;
 }
 
-export function createHeartFeature(scene) {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+export function createHeartFeature(scene, quality = null) {
+  const dpr = quality?.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
   const REDUCED = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   const tmpColor = new THREE.Color();
 
@@ -166,6 +166,7 @@ export function createHeartFeature(scene) {
     },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
   });
+  quality?.register(heartMat.uniforms.uPixelRatio);
   const heartPoints = new THREE.Points(heartGeo, heartMat);
   heartPoints.visible = false;
   heartPoints.frustumCulled = false;
@@ -201,6 +202,7 @@ export function createHeartFeature(scene) {
     },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors: true,
   });
+  quality?.register(rainMat.uniforms.uPixelRatio);
   const rainPoints = new THREE.Points(rainGeo, rainMat);
   rainPoints.frustumCulled = false;
   scene.add(rainPoints);

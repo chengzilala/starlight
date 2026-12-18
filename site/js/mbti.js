@@ -6,11 +6,12 @@ const p = (sceneBg, bgTop, bgMid, bgBot, accent, titleGlow, treeColors, seaCrest
   sceneBg, bgTop, bgMid, bgBot, accent, titleGlow, treeColors, seaCrest, seaMid, seaDeep, ribbonColor, starTint,
 });
 
+// 四象彩蛋（2026-12-17 自动匹配，待人工核对）：四群 ↔ 青龙 / 朱雀 / 白虎 / 玄武
 export const MBTI_GROUPS = [
-  { key: 'analyst', name: '分析家', en: 'Analysts', code: 'NT', tag: '理性的远见者', accent: '#b9a2ff' },
-  { key: 'diplomat', name: '外交家', en: 'Diplomats', code: 'NF', tag: '共情的理想者', accent: '#8ee8cf' },
-  { key: 'sentinel', name: '守护者', en: 'Sentinels', code: 'SJ', tag: '可靠的秩序者', accent: '#9cc4e8' },
-  { key: 'explorer', name: '探索家', en: 'Explorers', code: 'SP', tag: '当下的体验者', accent: '#ffd27a' },
+  { key: 'analyst', name: '分析家', en: 'Analysts', code: 'NT', tag: '理性的远见者', accent: '#b9a2ff', siXiang: '青龙', siXiangEn: 'Azure Dragon', dir: '东', element: '木' },
+  { key: 'diplomat', name: '外交家', en: 'Diplomats', code: 'NF', tag: '共情的理想者', accent: '#8ee8cf', siXiang: '朱雀', siXiangEn: 'Vermilion Bird', dir: '南', element: '火' },
+  { key: 'sentinel', name: '守护者', en: 'Sentinels', code: 'SJ', tag: '可靠的秩序者', accent: '#9cc4e8', siXiang: '白虎', siXiangEn: 'White Tiger', dir: '西', element: '金' },
+  { key: 'explorer', name: '探索家', en: 'Explorers', code: 'SP', tag: '当下的体验者', accent: '#ffd27a', siXiang: '玄武', siXiangEn: 'Black Tortoise', dir: '北', element: '水' },
 ];
 
 export const MBTI_TYPES = [
