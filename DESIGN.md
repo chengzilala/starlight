@@ -1,6 +1,6 @@
 # DESIGN.md — 星河圣诞树设计规则
 
-> 状态：**v0.8（2026-12-18）· 书堆真实书目与点书弹层回灌**（v0.1 冷启动 → v0.2 成品 `site/` 上过一轮 ⑤ 核对 → v0.3 补迷你星图 / 海报版式 / 祝福墙分组 / 粒子档位登记 → v0.4 手机端分层与圆钮 clamp 规则 → v0.5 星座连线 / 古星官行 / 四象徽标 / 海报星官行登记 → v0.6 轻音效开关与 `sfx.js` 登记 → v0.7 第五形态「书堆圣诞树」`books.js`、`?shape=` 直达、底栏 9 颗圆钮 clamp 公式更新 → v0.8 书堆换成 16 本真实书籍 `booksData.js`、悬停手型 + 点击拾取弹出 `#bookModal` 书籍展示）
+> 状态：**v0.9（2026-12-18）· 标题名称与 logo 品牌同步**（v0.1 冷启动 → v0.2 成品 `site/` 上过一轮 ⑤ 核对 → v0.3 补迷你星图 / 海报版式 / 祝福墙分组 / 粒子档位登记 → v0.4 手机端分层与圆钮 clamp 规则 → v0.5 星座连线 / 古星官行 / 四象徽标 / 海报星官行登记 → v0.6 轻音效开关与 `sfx.js` 登记 → v0.7 第五形态「书堆圣诞树」`books.js`、`?shape=` 直达、底栏 9 颗圆钮 clamp 公式更新 → v0.8 书堆换成 16 本真实书籍 `booksData.js`、悬停手型 + 点击拾取弹出 `#bookModal` 书籍展示 → v0.9 页面标题 / `og` / `twitter` / JSON-LD / `h1` / `site.webmanifest` / `document.title` 统一为品牌字标「星河圣诞树」+ 副标「星海成树」）
 > 来源：以成品 `site/style.css` `:root` 为准（v0.1 曾反推自 `参考源/` 上游快照）；标记：`[事实]` 代码已这样写 / `[推断]` 待确认 / `[待定]` 需拍板。
 > 用法：改 UI 前先读本文件；与代码冲突时**以代码为准**，并当场回灌本文件。
 > 增长规则：新增章节、token、组件规则时，先在文末「扩展登记」写一行（名字 + 为什么），再写正文。
@@ -139,6 +139,7 @@
 | 2026-12-18 | 轻音效开关 `#sfxBtn`（「音乐与律动」组内 `.action-btn`，复用 `.active` 态，无新增 CSS）+ `site/js/sfx.js`（流星 / 点亮 / 心雨纯 Web Audio 合成，默认关闭，偏好存 `xinghe_sfx`） | 极轻的仪式感音效且不打扰默认体验：默认静音、复用音乐同一 AudioContext、离线无素材；`scene.js` 加 `hooks.onWishArrive` 一行动作挂点 | 否（第 1 个项目） |
 | 2026-12-18 | 第五形态「书堆圣诞树」：新模块 `site/js/books.js`（独立 3D 网格，不塞进粒子数组）+ 侧栏 `#shapeGroup` 新增 `data-shape="book"` 胶囊（第 5 个自动跨两列）+ 底栏新增第 9 颗圆钮 `▤` + 手机 clamp 公式改 `(100vw - 48px)/9`（30–44px）+ `?shape=` 直达（`interact.js`，指定后不自动巡演）+ 自动巡演插入一幕 | 用户要「给读书人的书堆圣诞树」；书封配色固定（酒红 / 森林绿 / 藏蓝 / 姜黄 / 米白 / 金棕），仅轮廓光与部分星尘跟随主题 `accent`；书脊书名图集 Canvas 生成、零外部素材、固定随机种子 | 否（第 1 个项目） |
 | 2026-12-18 | 书堆真实书目 + 点书弹层：`site/js/booksData.js`（16 本真实书籍：书名 / 作者 / 封皮色 / 简介 / 书中一句话 / 圣诞祝语）+ `books.js` `pick(raycaster)` 拾取（`InstancedMesh` instanceId → 书目索引）+ `scene.js` `pickBook(clientX, clientY)` + `interact.js` 悬停手型 / `pointerup` 打开 `#bookModal` + `.book-sheet` 双列（左简介 / 右金句与祝语，≤620px 单列、reduced-transparency 实底） | 用户要求树上必须都是现实中的真实书籍，按圣诞主题与知名度挑选，每本可点开看左简介 + 右与圣诞祝福相关的书中一句话；弹层复用 `.modal-mask` / `.ghost-btn` / `--font-script` / `--line-soft`，不新增颜色 token | 否（第 1 个项目） |
+| 2026-12-18 | 页面标题名称与 `logo/kit/使用指南.md` 品牌同步：静态标题 / `og:site_name` / `og:title` / `twitter:title` / JSON-LD `name` / `h1.sr-only` / `site.webmanifest`（`name` + `short_name`）统一为「星河圣诞树 · 星海成树」；`document.title` 动态值改为不选人格 `星河圣诞树 · 星海成树`、选人格 `星河圣诞树 · ${arc} · ${CODE} 星图` | 用户反馈标签页只显示「满目星河」、与已定稿的字标「星河圣诞树」+ 副标「星海成树」不一致；品牌名放最前，标签页截断也先看到「星河圣诞树」；favicon 整套已与 `logo/kit/symbol/` 一致（逐文件 `cmp` 相同） | 否（第 1 个项目） |
 
 ## 使用约定
 

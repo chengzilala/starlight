@@ -61,7 +61,7 @@ html, body {
   border-radius: 4px;
 }
 
-#canvas-container { position: fixed; inset: 0; z-index: 1; cursor: grab; }
+#canvas-container { position: fixed; inset: 0; z-index: 1; cursor: grab; touch-action: none; }
 #canvas-container:active { cursor: grabbing; }
 
 /* 顶部居中 B款大师长尾飘逸体 · 轻弧环星 */
@@ -484,7 +484,7 @@ html, body {
   top: 50%;
   transform: translateY(-50%);
   z-index: 18;
-  width: 204px;
+  width: 224px;
   max-height: 86vh;
   overflow-y: auto;
   padding: 12px;
@@ -496,17 +496,21 @@ html, body {
   box-shadow: 0 16px 42px rgba(0, 0, 0, 0.48);
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 0;
   transition: opacity .28s ease, transform .3s cubic-bezier(.22, .85, .32, 1);
 }
-.dock.ui-hidden { opacity: 0; pointer-events: none; transform: translate(230px, -50%); }
+.dock.ui-hidden { opacity: 0; pointer-events: none; transform: translate(250px, -50%); }
 .dock-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-bottom: 6px;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--line-soft);
 }
+/* 分组之间用细线隔开，上下留白收紧（菜单优化：6 组更短更好扫） */
+.dock-section { padding: 8px 0; }
+.dock-section + .dock-section { border-top: 1px solid var(--line-soft); }
+.dock-section:last-child { padding-bottom: 0; }
 .dock-title {
   font-family: var(--font-display);
   font-size: 15px;
@@ -523,6 +527,7 @@ html, body {
 .dock-close:hover { color: #fff; }
 .dock-close:active { transform: scale(0.94); }
 .dock-label { font-size: 11.5px; font-weight: 500; color: var(--text-sub); letter-spacing: 0.08em; margin-bottom: 6px; }
+.dock-label.sub { margin-top: 8px; }
 .dock-label::before { content: "✦ "; color: var(--accent); font-size: 9px; vertical-align: 1px; }
 .pill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 /* 主题 5 个时，最后一个占满整行，避免落单 */
@@ -545,6 +550,19 @@ html, body {
 .pill.active, .action-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; font-weight: 500; }
 .action-col { display: flex; flex-direction: column; gap: 5px; }
 .pill-grid + .action-col { margin-top: 6px; }
+/* 操作按钮双列排布：菜单高度约减半（「wide」占满整行） */
+.action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.action-grid .action-btn {
+  padding: 6px 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  min-width: 0;
+  letter-spacing: 0;
+}
+.action-grid .wide { grid-column: span 2; }
+.action-grid .file-btn { display: flex; align-items: center; justify-content: center; }
+.action-grid [hidden] { display: none; }
+.pill-grid + .action-grid { margin-top: 6px; }
 .file-btn { display: block; }
 
 /* 模态与许愿卡片 */
@@ -1040,7 +1058,7 @@ html, body {
   .brand-mark, .site-footer { bottom: 84px; }
   .toast { bottom: 204px; }
   .dock { top: 8px; transform: none; max-height: calc(100vh - 146px); }
-  .dock.ui-hidden { transform: translateX(230px); }
+  .dock.ui-hidden { transform: translateX(250px); }
 }
 
 /* —— 仅给读屏 / 搜索引擎的隐藏标题（不占画面） —— */

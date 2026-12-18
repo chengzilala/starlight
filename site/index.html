@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>星河圣诞树 · 满目星河｜3D 星空粒子圣诞树 &amp; MBTI 星图</title>
+  <title>星河圣诞树 · 星海成树｜3D 星空粒子圣诞树 &amp; MBTI 星图</title>
   <meta name="description" content="用星空与星河粒子组成的 3D 圣诞树：深黑夜空、银河星海、碎钻成树。可写下心愿星语、点亮一颗心、切换 MBTI 十六型星图，生成分享海报，支持四种主题与五种形态（含书堆圣诞树），浏览器实时渲染。" />
   <meta name="robots" content="index,follow" />
   <link rel="canonical" href="https://starlight.chesterlee.cn/" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="zh_CN" />
-  <meta property="og:site_name" content="星河圣诞树 · 满目星河" />
-  <meta property="og:title" content="星河圣诞树 · 满目星河｜3D 星空粒子圣诞树 &amp; MBTI 星图" />
+  <meta property="og:site_name" content="星河圣诞树 · 星海成树" />
+  <meta property="og:title" content="星河圣诞树 · 星海成树｜3D 星空粒子圣诞树 &amp; MBTI 星图" />
   <meta property="og:description" content="用星空与星河粒子组成的 3D 圣诞树：深黑夜空、银河星海、碎钻成树。可写下心愿星语、点亮一颗心、切换 MBTI 十六型星图，生成分享海报。" />
   <meta property="og:url" content="https://starlight.chesterlee.cn/" />
   <meta property="og:image" content="https://starlight.chesterlee.cn/og-cover.png" />
@@ -18,15 +18,15 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="星河圣诞树：深黑夜空里由星河粒子组成的发光圣诞树" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="星河圣诞树 · 满目星河｜3D 星空粒子圣诞树" />
+  <meta name="twitter:title" content="星河圣诞树 · 星海成树｜3D 星空粒子圣诞树" />
   <meta name="twitter:description" content="用星空与星河粒子组成的 3D 圣诞树：深黑夜空、银河星海、碎钻成树。可写下心愿星语、点亮一颗心、切换 MBTI 星图、生成分享海报。" />
   <meta name="twitter:image" content="https://starlight.chesterlee.cn/og-cover.png" />
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
-      "name": "星河圣诞树 · 满目星河",
-      "alternateName": "满目星河 · 星河圣诞树",
+      "name": "星河圣诞树 · 星海成树",
+      "alternateName": "星河圣诞树 · 满目星河",
       "url": "https://starlight.chesterlee.cn/",
       "description": "用星空与星河粒子组成的 3D 圣诞树：深黑夜空、银河星海、碎钻成树。可写下心愿星语、点亮一颗心、切换 MBTI 十六型星图并生成分享海报。",
       "inLanguage": "zh-CN",
@@ -53,7 +53,7 @@
   </script>
 </head>
 <body>
-  <h1 class="sr-only">星河圣诞树 · 满目星河 —— 用星空粒子组成的 3D 圣诞树</h1>
+  <h1 class="sr-only">星河圣诞树 · 星海成树 —— 用星空粒子组成的 3D 圣诞树</h1>
   <div id="canvas-container" aria-label="3D 星河圣诞树画布"></div>
   <noscript><p style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#eef5ff;background:#030714;z-index:999;padding:24px;text-align:center;">本页面使用 WebGL 实时渲染星空粒子圣诞树，请启用 JavaScript 后查看。</p></noscript>
 
@@ -164,14 +164,15 @@
     <button class="orb-btn" id="quickVideoBtn" title="生成分享短视频" aria-label="生成分享短视频">🎬</button>
   </nav>
 
-  <!-- 右侧可收起透明侧边抽屉（默认收起） -->
+  <!-- 右侧可收起透明侧边抽屉（默认收起；菜单优化：8 组精简为 6 组，操作按钮双列排布） -->
   <aside class="dock ui-hidden" id="controlDock" inert>
     <div class="dock-head">
       <span class="dock-title">星图控制台</span>
       <button class="dock-close" id="closeDockBtn" title="收起侧边栏" aria-label="收起侧边栏">收起 ❯</button>
     </div>
+
     <div class="dock-section">
-      <div class="dock-label">MBTI 星图</div>
+      <div class="dock-label">人格星图</div>
       <div class="action-col">
         <button class="action-btn" id="mbtiBtn">❖ MBTI 十六型星图</button>
       </div>
@@ -185,10 +186,7 @@
         <button class="pill" data-theme="rose" aria-pressed="false">玫瑰粉钻</button>
         <button class="pill" data-theme="emerald" aria-pressed="false">祖母绿夜</button>
       </div>
-    </div>
-
-    <div class="dock-section">
-      <div class="dock-label">星海形态</div>
+      <div class="dock-label sub">星海形态</div>
       <div class="pill-grid" id="shapeGroup">
         <button class="pill active" data-shape="tree" aria-pressed="true">星钻圣诞树</button>
         <button class="pill" data-shape="ring" aria-pressed="false">璀璨星环</button>
@@ -197,17 +195,14 @@
         <button class="pill" data-shape="book" aria-pressed="false">书堆圣诞树</button>
       </div>
     </div>
-
     <div class="dock-section">
-      <div class="dock-label">心愿与星海</div>
-      <div class="action-col">
-        <button class="action-btn" id="autoDockBtn">▶ 自动巡演：关</button>
-        <button class="action-btn" id="replayDockBtn">↺ 重播星星点亮</button>
-        <button class="action-btn" id="wishBtn">★ 点亮一颗星语</button>
+      <div class="dock-label">点亮星海</div>
+      <div class="action-grid">
+        <button class="action-btn" id="wishBtn">★ 点亮星语</button>
         <button class="action-btn" id="heartBtn">♡ 点亮一颗心</button>
         <button class="action-btn" id="heartOffBtn" hidden>♥ 熄灭这颗心</button>
-        <button class="action-btn" id="posterBtn">⎙ 生成分享海报</button>
-        <button class="action-btn" id="videoBtn">🎬 生成分享短视频</button>
+        <button class="action-btn" id="replayDockBtn">↺ 重播点亮</button>
+        <button class="action-btn" id="autoDockBtn">▶ 自动巡演：关</button>
         <button class="action-btn" id="rainBtn">☄ 钻石银河雨</button>
         <button class="action-btn" id="fireworkBtn">✺ 盛大五彩烟花</button>
       </div>
@@ -216,12 +211,12 @@
     <div class="dock-section">
       <div class="dock-label">音乐与律动</div>
       <div class="pill-grid" id="songGroup">
-        <button class="pill active" data-song="ode" aria-pressed="true">欢乐颂·钢琴版（默认）</button>
+        <button class="pill active" data-song="ode" aria-pressed="true" title="默认曲目">欢乐颂·钢琴版</button>
         <button class="pill" data-song="box" aria-pressed="false">八音盒</button>
         <button class="pill" data-song="merry" aria-pressed="false">圣诞快乐·劳伦斯先生</button>
       </div>
-      <div class="action-col">
-        <button class="action-btn" id="musicBtn" aria-pressed="false">♪ 欢乐颂律动：关</button>
+      <div class="action-grid">
+        <button class="action-btn wide" id="musicBtn" aria-pressed="false">♪ 欢乐颂律动：关</button>
         <button class="action-btn" id="sfxBtn" aria-pressed="false" title="流星 / 点亮 / 心雨轻音效（默认关闭）">✦ 轻音效：关</button>
         <label class="action-btn file-btn">
           ♫ 换本地音乐
@@ -229,9 +224,13 @@
         </label>
       </div>
     </div>
-
     <div class="dock-section">
-      <div class="dock-label">海报版式</div>
+      <div class="dock-label">海报与短片</div>
+      <div class="action-grid">
+        <button class="action-btn" id="posterBtn">⎙ 分享海报</button>
+        <button class="action-btn" id="videoBtn">🎬 分享短视频</button>
+      </div>
+      <div class="dock-label sub">海报版式</div>
       <div class="pill-grid" id="posterFormatGroup">
         <button class="pill active" data-format="4:5" aria-pressed="true">4:5 竖图</button>
         <button class="pill" data-format="3:4" aria-pressed="false">3:4</button>
@@ -240,15 +239,11 @@
     </div>
 
     <div class="dock-section">
-      <div class="dock-label">画质</div>
+      <div class="dock-label">画质与关于</div>
       <div class="pill-grid" id="qualityGroup">
-        <button class="pill" data-quality="standard" aria-pressed="false">标准（原生像素）</button>
-        <button class="pill active" data-quality="ultra" aria-pressed="true">超清（1.35× 超采样）</button>
+        <button class="pill" data-quality="standard" aria-pressed="false" title="原生像素">标准</button>
+        <button class="pill active" data-quality="ultra" aria-pressed="true" title="1.35× 超采样">超清</button>
       </div>
-    </div>
-
-    <div class="dock-section">
-      <div class="dock-label">关于</div>
       <div class="action-col">
         <button class="action-btn" id="aboutBtn">ⓘ 说明与 GitHub 链接</button>
       </div>

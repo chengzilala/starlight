@@ -35,14 +35,39 @@ const app = createStarlightScene(container, () => openWishModal(), {
   onWishArrive: () => sfx.play('lit'),
 });
 
-// 1. 鼠标/触控拖拽旋转与滚轮缩放
+// 1. 鼠标/触控拖拽旋转、滚轮缩放与手机双指捏合放大缩小
+const ZOOM_MIN = 15, ZOOM_MAX = 40;
+const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
 let dragging = false, moved = false, lastX = 0, lastY = 0;
 let currentShape = 'tree';
 let lastHoverPick = 0;
+const pointers = new Map(); // 当前按下的触点（支持双指捏合）
+let pinchBaseDist = 0, pinchBaseZoom = 30.2;
+const twoFingerDist = () => {
+  const [a, b] = [...pointers.values()];
+  return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+};
 container.addEventListener('pointerdown', (e) => {
-  dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+  } else if (pointers.size === 2) {
+    // 第二根手指落下 → 进入捏合缩放，不再旋转、也不算点击
+    dragging = false; moved = true;
+    pinchBaseDist = twoFingerDist() || 1;
+    pinchBaseZoom = app.ctrl.targetZoom;
+  }
 });
 window.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size >= 2) {
+    const dist = twoFingerDist();
+    if (dist > 0 && pinchBaseDist > 0) {
+      // 双指张开 → 放大（镜头拉近），双指收拢 → 缩小（镜头拉远）
+      app.ctrl.targetZoom = clampZoom(pinchBaseZoom * (pinchBaseDist / dist));
+    }
+    return;
+  }
   if (!dragging) {
     // 书堆形态：悬停到书上时鼠标变成小手，提示可以点开
     if (currentShape === 'book' && e.pointerType !== 'touch' && performance.now() - lastHoverPick > 70) {
@@ -59,6 +84,7 @@ window.addEventListener('pointermove', (e) => {
   lastX = e.clientX; lastY = e.clientY;
 });
 window.addEventListener('pointerup', (e) => {
+  pointers.delete(e.pointerId);
   if (dragging && !moved) {
     if (currentShape === 'book') {
       // 点中哪本书，就翻开哪本书
@@ -68,11 +94,15 @@ window.addEventListener('pointerup', (e) => {
       app.hitTestWish(e.clientX, e.clientY);
     }
   }
-  dragging = false;
+  if (pointers.size === 0) dragging = false;
+});
+window.addEventListener('pointercancel', (e) => {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) dragging = false;
 });
 container.addEventListener('wheel', (e) => {
   e.preventDefault();
-  app.ctrl.targetZoom = Math.max(15, Math.min(40, app.ctrl.targetZoom + e.deltaY * 0.016));
+  app.ctrl.targetZoom = clampZoom(app.ctrl.targetZoom + e.deltaY * 0.016);
 }, { passive: false });
 
 // 2. 四大主题、五大形态、重播点亮与钻石银河雨
@@ -205,7 +235,7 @@ function applyNone({ silent = false, updateUrl = true } = {}) {
   document.querySelectorAll('#themeGroup .pill').forEach((b) => b.classList.remove('active'));
   app.setTheme(currentThemeKey);
 
-  document.title = '满目星河 · 星河圣诞树';
+  document.title = '星河圣诞树 · 星海成树';
   $('arcTitlePath').textContent = NONE_TYPE.arc;
   $('titlePlain').textContent = NONE_TYPE.arc;
   $('arcTitleSvg').setAttribute('aria-label', NONE_TYPE.arc);
@@ -246,7 +276,7 @@ function applyType(code, { silent = false, updateUrl = true } = {}) {
   app.setTheme(currentThemeKey);
 
   // 顶部弧形题字与类型标识
-  document.title = `${type.arc} · ${code} 的星河圣诞树`;
+  document.title = `星河圣诞树 · ${type.arc} · ${code} 星图`;
   $('arcTitlePath').textContent = type.arc;
   $('titlePlain').textContent = type.arc;
   $('arcTitleSvg').setAttribute('aria-label', type.arc);
