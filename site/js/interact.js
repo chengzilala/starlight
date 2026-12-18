@@ -5,6 +5,7 @@ import { THEMES } from './config.js';
 import { MBTI_TYPES, MBTI_GROUPS, MBTI_BY_CODE } from './mbti.js';
 import { loadWishes, addWish, removeWish } from './wishStore.js';
 import { loadHearts, addHeart, removeHeart, PRESET_HEART_BLESSING, pickPresetBlessings } from './heartStore.js';
+import { WISH_PHRASES, HEART_PHRASES } from './blessings.js';
 import { ABOUT } from './about.js';
 import { downloadPoster, ensurePosterFonts, POSTER_FORMATS } from './poster.js';
 import { buildStarChart } from './starchart.js';
@@ -15,6 +16,13 @@ import { createMusicEngine, SONGS, DEFAULT_SONG } from './music.js';
 import { createVideoRecorder, VIDEO_TOTAL } from './video.js';
 import { createSfx } from './sfx.js';
 import { BOOKS } from './booksData.js';
+import { FORM_SHAPES, SHAPE_MENU, CORE_SHAPE_NAMES } from './formShapes.js';
+
+// 19 款形态：中文名 / 所属分类（与 formShapes.js 的 SHAPE_MENU 同源）
+const SHAPE_LABELS = { ...CORE_SHAPE_NAMES };
+const SHAPE_CAT = {};
+SHAPE_MENU.forEach((g) => g.shapes.forEach((k) => { SHAPE_CAT[k] = g.key; }));
+Object.entries(FORM_SHAPES).forEach(([k, v]) => { SHAPE_LABELS[k] = v.name; });
 
 const $ = (id) => document.getElementById(id);
 const container = $('canvas-container');
@@ -34,10 +42,10 @@ const sfx = createSfx({ ensure: () => ensureAudioCtx(), get: () => audioCtx });
 const app = createStarlightScene(container, () => openWishModal(), {
   onWishArrive: () => sfx.play('lit'),
 });
+window.__app = app;
 
 // 1. 鼠标/触控拖拽旋转、滚轮缩放与手机双指捏合放大缩小
-const ZOOM_MIN = 15, ZOOM_MAX = 40;
-const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+const clampZoom = (z) => Math.max(app.zoomMin, Math.min(app.zoomMax, z));
 let dragging = false, moved = false, lastX = 0, lastY = 0;
 let currentShape = 'tree';
 let lastHoverPick = 0;
@@ -105,16 +113,31 @@ container.addEventListener('wheel', (e) => {
   app.ctrl.targetZoom = clampZoom(app.ctrl.targetZoom + e.deltaY * 0.016);
 }, { passive: false });
 
-// 2. 四大主题、五大形态、重播点亮与钻石银河雨
+// 2. 四大主题、19 款形态（5 组分类）、重播点亮与钻石银河雨
+function setShapeCat(catKey) {
+  if (!SHAPE_MENU.some((g) => g.key === catKey)) return;
+  document.querySelectorAll('#shapeCatGroup [data-shape-cat]').forEach((b) => {
+    const on = b.dataset.shapeCat === catKey;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  document.querySelectorAll('#shapeGroup .pill').forEach((b) => { b.hidden = b.dataset.cat !== catKey; });
+}
 function selectShape(shapeKey, label) {
-  document.querySelectorAll('#shapeGroup .pill').forEach((b) => b.classList.toggle('active', b.dataset.shape === shapeKey));
+  const cat = SHAPE_CAT[shapeKey];
+  if (cat) setShapeCat(cat);
+  document.querySelectorAll('#shapeGroup .pill').forEach((b) => {
+    const on = b.dataset.shape === shapeKey;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   document.querySelectorAll('[data-shape-quick]').forEach((b) => b.classList.toggle('active', b.dataset.shapeQuick === shapeKey));
   app.setShape(shapeKey);
   currentShape = shapeKey;
   container.style.cursor = '';
   if (shapeKey !== 'book') closeBookModal();
   if (shapeKey === 'book' && label) showToast('形态变换：书堆圣诞树 · 点任意一本书翻开它 📖');
-  else if (label) showToast(`形态变换：${label}`);
+  else if (label || SHAPE_LABELS[shapeKey]) showToast(`形态变换：${SHAPE_LABELS[shapeKey] || label}`);
 }
 
 function setDockOpen(open) {
@@ -141,7 +164,7 @@ $('themeGroup').addEventListener('click', (e) => {
   btn.classList.add('active');
   currentThemeKey = btn.dataset.theme;
   app.setTheme(currentThemeKey);
-  showToast(`已切换星海主题：${btn.textContent}`);
+  showToast(`已切换圣诞树主题：${btn.textContent}`);
 });
 
 // ── MBTI 十六型星图：切换配色、题字、档案卡、文案与海报 ──
@@ -177,8 +200,8 @@ function syncDearHeader() {
   $('wishInput').placeholder = target ? `写一句想对${target}说的话…（最多 40 字）` : '写下此刻的一句星语…（最多 40 字）';
   $('heartTip').textContent = `也可以写下一段关于心雨与点亮的祝福——自己写，或替${target || '别人'}写；只保存在这台设备的浏览器里，不上传。`;
   $('brandMode').textContent = target
-    ? `· 星海成树 · for ${target}`
-    : (currentTypeCode ? '· 星海成树 · 16 型星图' : '· 星海成树');
+    ? `· 星河成树 · for ${target}`
+    : (currentTypeCode ? '· 星河成树 · 16 型星图' : '· 星河成树');
 }
 
 const nameModal = $('nameModal');
@@ -235,12 +258,12 @@ function applyNone({ silent = false, updateUrl = true } = {}) {
   document.querySelectorAll('#themeGroup .pill').forEach((b) => b.classList.remove('active'));
   app.setTheme(currentThemeKey);
 
-  document.title = '星河圣诞树 · 星海成树';
+  document.title = '星河圣诞树 · 星河成树';
   $('arcTitlePath').textContent = NONE_TYPE.arc;
   $('titlePlain').textContent = NONE_TYPE.arc;
   $('arcTitleSvg').setAttribute('aria-label', NONE_TYPE.arc);
   $('typeTag').hidden = true;
-  $('typeMeta').textContent = '星海成树';
+  $('typeMeta').textContent = '星河成树';
   $('bpCoordTl').textContent = NONE_TYPE.star;
   $('bpCoordTr').textContent = NONE_TYPE.tagline;
 
@@ -388,6 +411,10 @@ $('quickMbtiBtn').addEventListener('click', openMbtiModal);
 $('mbtiCloseBtn').addEventListener('click', closeMbtiModal);
 $('mbtiNoneBtn').addEventListener('click', () => { applyNone(); closeMbtiModal(); });
 $('mbtiModal').addEventListener('click', (e) => { if (e.target === $('mbtiModal')) closeMbtiModal(); });
+$('shapeCatGroup').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-shape-cat]');
+  if (btn) setShapeCat(btn.dataset.shapeCat);
+});
 $('shapeGroup').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-shape]');
   if (btn) selectShape(btn.dataset.shape, btn.textContent);
@@ -486,11 +513,84 @@ $('fireworkBtn').addEventListener('click', () => {
   showToast('两侧多色碎钻烟花绽放 ✺');
 });
 
+// 祝福语点选器：混合随机抽一批（带原文出处）+ 换一批 + 点一条先填入输入框（可改后再发）
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function setupPhrasePicker({ listEl, refreshBtn, targetEl, phrases, count }) {
+  let selected = '';
+  let batch = [];
+
+  function renderList() {
+    listEl.innerHTML = '';
+    batch.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'phrase-item' + (p.text === selected ? ' selected' : '');
+      btn.title = '点一下填入输入框';
+      const txt = document.createElement('span');
+      txt.className = 'phrase-item-text';
+      txt.textContent = p.text;
+      const src = document.createElement('span');
+      src.className = 'phrase-item-source';
+      src.textContent = `— ${p.source}`;
+      btn.append(txt, src);
+      btn.addEventListener('click', () => {
+        selected = p.text;
+        targetEl.value = p.text;
+        targetEl.focus();
+        try { targetEl.setSelectionRange(p.text.length, p.text.length); } catch {}
+        listEl.querySelectorAll('.phrase-item').forEach((b) => b.classList.toggle('selected', b === btn));
+      });
+      listEl.appendChild(btn);
+    });
+  }
+
+  function reroll() {
+    selected = '';
+    batch = shuffle(phrases).slice(0, count);
+    renderList();
+  }
+
+  refreshBtn.addEventListener('click', reroll);
+
+  // 用户手动改写输入框后，取消列表里的选中高亮
+  targetEl.addEventListener('input', () => {
+    if (selected && targetEl.value !== selected) {
+      selected = '';
+      listEl.querySelectorAll('.phrase-item.selected').forEach((b) => b.classList.remove('selected'));
+    }
+  });
+
+  reroll();
+
+  return {
+    reroll,
+    clear() {
+      selected = '';
+      listEl.querySelectorAll('.phrase-item.selected').forEach((b) => b.classList.remove('selected'));
+    },
+  };
+}
+
 // 3. 心愿 / 星语：写在树上，只存本机
 const wishLayer = $('wishLayer');
 const wishModal = $('wishModal');
 let wishes = loadWishes();
 let wishLabels = [];
+const wishPicker = setupPhrasePicker({
+  listEl: $('wishPhraseList'),
+  refreshBtn: $('wishPhraseRefresh'),
+  targetEl: $('wishInput'),
+  phrases: WISH_PHRASES,
+  count: 5,
+});
 
 function buildWishLabels() {
   wishLayer.innerHTML = '';
@@ -549,6 +649,7 @@ function renderWishes() {
 }
 
 function openWishModal() {
+  wishPicker.reroll();
   renderWishes();
   wishModal.hidden = false;
   setTimeout(() => $('wishInput').focus(), 30);
@@ -562,6 +663,7 @@ $('wishSendBtn').addEventListener('click', () => {
   if (!txt) { showToast('先写一句星语呀'); return; }
   wishes = addWish(txt);
   $('wishInput').value = '';
+  wishPicker.clear();
   wishModal.hidden = true;
   syncWishes(true);
   app.launchWishStar();
@@ -590,6 +692,13 @@ syncWishes();
 
 // 3.5 点亮一颗心：心形星群 + 心雨 + 预置/访客祝福（只存本机）
 const heartModal = $('heartModal');
+const heartPicker = setupPhrasePicker({
+  listEl: $('heartPhraseList'),
+  refreshBtn: $('heartPhraseRefresh'),
+  targetEl: $('heartInput'),
+  phrases: HEART_PHRASES,
+  count: 4,
+});
 let heartLit = false;
 function syncHeartUI() {
   const off = $('heartOffBtn');
@@ -671,6 +780,7 @@ function renderHearts() {
 
 function openHeartModal() {
   setDockOpen(false);
+  heartPicker.reroll();
   renderHearts();
   heartModal.hidden = false;
   heartLit = true;
@@ -700,6 +810,7 @@ $('heartSendBtn').addEventListener('click', () => {
   hearts = addHeart(txt, $('heartAuthor').value);
   $('heartInput').value = '';
   $('heartAuthor').value = '';
+  heartPicker.clear();
   heartModal.hidden = true;
   renderHearts();
   heartLit = true;
@@ -815,7 +926,7 @@ window.addEventListener('keydown', (e) => {
 
 // URL 参数 ?shape= 指定的初始形态（指定时不再自动巡演，直接展示该形态）
 const URL_SHAPE = (new URLSearchParams(location.search).get('shape') || '').toLowerCase();
-const HAS_URL_SHAPE = ['ring', 'galaxy', 'nebula', 'book'].includes(URL_SHAPE);
+const HAS_URL_SHAPE = Object.keys(SHAPE_CAT).includes(URL_SHAPE);
 
 // 初始化 16 型星图：支持 ?type=INFP 直接分享某一型、?type=none 不选人格，默认 INTJ
 buildMbtiPicker();
@@ -852,12 +963,16 @@ async function ensureAudioCtx(waitMs = 0) {
 
 function syncMusicUI() {
   const on = audioMode !== 'off';
-  const label = audioMode === 'file' ? '本地音乐' : SONGS[currentSong].name;
-  $('musicBtn').textContent = `♪ ${label}律动：${on ? '开' : '关'}`;
-  $('musicBtn').classList.toggle('active', on);
-  $('musicBtn').setAttribute('aria-pressed', String(on));
+  const label = lastSource === 'file' ? '本地音乐' : SONGS[currentSong].name;
+  $('musicNowName').textContent = label;
+  const btn = $('musicBtn');
+  btn.textContent = on ? '⏸ 暂停' : '▶ 播放';
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
+  btn.setAttribute('aria-label', on ? '暂停当前音乐' : '播放当前音乐');
+  btn.title = on ? `暂停：${label}` : `播放：${label}`;
   document.querySelectorAll('#songGroup .pill').forEach((b) => {
-    const active = b.dataset.song === currentSong;
+    const active = lastSource !== 'file' && b.dataset.song === currentSong;
     b.classList.toggle('active', active);
     b.setAttribute('aria-pressed', String(active));
   });
@@ -906,8 +1021,8 @@ async function startSynthSong(songId, { waitMs = 0, toast = false } = {}) {
 
 const MUSIC_TOAST = {
   ode: '贝多芬《欢乐颂》已响起，看整片星河随节拍起舞 ♪',
-  box: '八音盒已开启，看星海轻轻律动 ♪',
-  merry: '坂本龙一《圣诞快乐，劳伦斯先生》已响起，看星海随琴声起舞 ♪',
+  box: '八音盒已开启，看圣诞树轻轻律动 ♪',
+  merry: '坂本龙一《圣诞快乐，劳伦斯先生》已响起，看圣诞树随琴声起舞 ♪',
 };
 
 async function startMusic({ waitMs = 0 } = {}) {
@@ -920,7 +1035,7 @@ async function startMusic({ waitMs = 0 } = {}) {
     audioMode = 'file';
     await audioEl.play();
     syncMusicUI();
-    showToast('星海海浪正随本地音乐律动 ♪');
+    showToast('圣诞树正随本地音乐律动 ♪');
     return true;
   }
   const songId = SONGS[lastSource] ? lastSource : currentSong;

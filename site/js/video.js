@@ -185,7 +185,7 @@ function drawComposition(ctx, st) {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.74)';
   const metaLine = type.code
     ? `${type.code} ${type.name} · ${type.en} · 每颗星是一份星语`
-    : '星河圣诞树 · 星海成树 · 每颗星是一份星语';
+    : '星河圣诞树 · 星河成树 · 每颗星是一份星语';
   ctx.fillText(metaLine, W / 2, 380);
 
   if (name) {
@@ -259,7 +259,7 @@ function drawComposition(ctx, st) {
   ctx.fillStyle = 'rgba(252, 250, 255, 0.9)';
   const brand = name
     ? `i雅俗共赏 · 为 ${name} 而作`
-    : (type.code ? `i雅俗共赏 · ${type.code} 星图` : 'i雅俗共赏 · 星海成树');
+    : (type.code ? `i雅俗共赏 · ${type.code} 星图` : 'i雅俗共赏 · 星河成树');
   ctx.fillText(brand, W - 96, 1786);
   ctx.textAlign = 'center';
   ctx.font = `400 24px ${FONT_TEXT}`;

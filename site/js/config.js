@@ -23,7 +23,7 @@ export const THEMES = {
     starTint: '#e4d8ff',
   },
   silver: {
-    name: '星海银钻',
+    name: '圣诞银钻',
     sceneBg: '#040b1c',
     bgTop: '#030816',
     bgMid: '#091834',

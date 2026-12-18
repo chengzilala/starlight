@@ -1,7 +1,7 @@
 // 星河圣诞树 · 离线音乐引擎（新增模块）
 // 默认曲目：贝多芬《欢乐颂》钢琴版（第九交响曲主题，公有领域旋律；
-//   参照 Wendy Anderson 钢琴版的长度与气质做了约 1 分 45 秒的钢琴独奏编曲：
-//   前奏 4 小节 → 主题 16 小节 → 主题加花 16 小节 → 尾声 4 小节，纯 Web Audio 合成，不依赖外部音频文件）
+//   参照 Wendy Anderson 钢琴版的长度与气质做了约 1 分 34 秒的钢琴独奏编曲：
+//   主题 16 小节 → 主题加花 16 小节 → 尾声 4 小节（原 4 小节轻柔前奏已去掉，点了就出声），纯 Web Audio 合成，不依赖外部音频文件）
 // 备选曲目：八音盒、坂本龙一《圣诞快乐，劳伦斯先生》钢琴选段（Bb 小调 12/8）。
 // 播放时按拍点输出节奏事件，供场景做全画面律动互动。
 
@@ -45,11 +45,8 @@ const ODE_BARS = [
   { bass: 'C3', melody: [['D4', 1.5], ['C4', 0.5], ['C4', 2]] },
 ];
 
-// 钢琴版编曲段落：前奏 4 小节（分解和弦）→ 主题 16 小节 → 主题加花 16 小节 → 尾声 4 小节
-// 每段：{ bass, melody?, lift }；lift 控制力度与拍点强度（前奏轻、第二遍主题更饱满）
-const ODE_INTRO = [
-  { bass: 'C3' }, { bass: 'G2' }, { bass: 'F3' }, { bass: 'G2' },
-];
+// 钢琴版编曲段落：主题 16 小节 → 主题加花 16 小节 → 尾声 4 小节
+// 每段：{ bass, melody?, lift }；lift 控制力度与拍点强度（第二遍主题更饱满）
 const ODE_CODA = [
   { bass: 'C3', melody: [['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1]] },
   { bass: 'F3', melody: [['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1]] },
@@ -57,7 +54,6 @@ const ODE_CODA = [
   { bass: 'C3', melody: [['E4', 1.5], ['D4', 0.5], ['C4', 2]] },
 ];
 const ODE_SECTIONS = [
-  { bars: ODE_INTRO, lift: 0.72, octave: false, intro: true },
   { bars: ODE_BARS, lift: 1.0, octave: false },
   { bars: ODE_BARS.map((b) => ({ bass: b.bass, melody: b.melody.map(([n, d]) => [n, d]) })), lift: 1.14, octave: true },
   { bars: ODE_CODA, lift: 0.96, octave: true, coda: true },
@@ -226,18 +222,8 @@ export function createMusicEngine({ ensureContext, getContext, onBeat }) {
       }
     }
 
-    // 拍点事件：强拍 / 次强拍 / 弱拍 / 四小节乐句起点（前奏只给轻拍，不触发烟花）
+    // 拍点事件：强拍 / 次强拍 / 弱拍 / 四小节乐句起点
     for (let b = 0; b < 4; b++) {
-      if (section.intro) {
-        if (b !== 0 && b !== 2) continue;
-        beatQueue.push({
-          time: when + b * beat,
-          strength: 0.42,
-          kind: b === 0 ? 'bar' : 'beat',
-          energy: { bass: 0.55, mid: 0.55, treble: 0.6 },
-        });
-        continue;
-      }
       const isPhrase = b === 0 && pos % 4 === 0;
       const strength = (b === 0 ? (isPhrase ? 1.3 : 1.0) : (b === 2 ? 0.82 : 0.58)) * Math.min(1.15, lift);
       beatQueue.push({

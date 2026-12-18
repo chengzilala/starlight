@@ -93,7 +93,7 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.font = '500 26px "Xinghe Latin", "Xinghe Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const metaLine = tp.code
     ? `${tp.code} ${tp.name} · ${tp.en} · 每颗星是一份星语`
-    : (dear ? '星海成树 · 每颗星是一份星语' : `${tp.arc} · 星海成树 · 每颗星是一份星语`);
+    : (dear ? '星河成树 · 每颗星是一份星语' : `${tp.arc} · 星河成树 · 每颗星是一份星语`);
   ctx.fillText(metaLine, W / 2, 186);
   // 古星官一行（如「奎宿 · 西方白虎」；不选人格时无对应星座则跳过）
   const xg = tp.code ? getXingguan(String(tp.star || '').split(/\s+/)[0]) : '';
@@ -150,7 +150,7 @@ export function buildPoster({ canvas, wishes, accent = '#b9a2ff', theme, type, f
   ctx.fillStyle = 'rgba(252, 250, 255, 0.88)';
   ctx.font = '500 26px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
   const target = dear || tp.to;
-  ctx.fillText(target ? `i雅俗共赏 · 为 ${target} 而作` : (tp.code ? `i雅俗共赏 · ${tp.code} 星图` : 'i雅俗共赏 · 星海成树'), W - 96, H - 58);
+  ctx.fillText(target ? `i雅俗共赏 · 为 ${target} 而作` : (tp.code ? `i雅俗共赏 · ${tp.code} 星图` : 'i雅俗共赏 · 星河成树'), W - 96, H - 58);
 
   return cv;
 }
@@ -179,7 +179,7 @@ export function downloadPoster(opts) {
   const dear = String(opts?.dearName || '').trim().slice(0, 12);
   const fmt = POSTER_FORMATS[opts?.format] || POSTER_FORMATS[DEFAULT_FORMAT];
   const base = dear ? `Dear-${dear}` : tp.arc;
-  a.download = `${base}-${tp.code || '星海成树'}-星图-${stamp}${fmt.suffix}.png`;
+  a.download = `${base}-${tp.code || '星河成树'}-星图-${stamp}${fmt.suffix}.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();

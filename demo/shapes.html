@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星河圣诞树 · 形态 Demo 选款</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #05070e; color: #e8e6df; font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #tabs { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 94vw; z-index: 5; }
+  #tabs button { border: 1px solid rgba(217,178,95,.32); background: rgba(8,12,24,.66); color: #d8cfb8; padding: 6px 12px; border-radius: 999px; font-size: 13px; cursor: pointer; backdrop-filter: blur(8px); white-space: nowrap; }
+  #tabs button:hover { border-color: rgba(217,178,95,.7); }
+  #tabs button.on { background: #d9b25f; color: #14100a; border-color: #d9b25f; font-weight: 600; }
+  #caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 22px 20px; text-align: center; background: linear-gradient(transparent, rgba(3,5,10,.86) 55%); z-index: 5; pointer-events: none; }
+  #caption h1 { font-size: 20px; letter-spacing: 1px; font-weight: 600; margin-bottom: 4px; }
+  #caption p { font-size: 13px; color: #b9b3a4; line-height: 1.6; max-width: 720px; margin: 0 auto; }
+  #caption .tip { margin-top: 6px; font-size: 12px; color: #8d8778; }
+  @media (max-width: 640px) { #caption h1 { font-size: 16px; } #caption p { font-size: 12px; } #tabs button { font-size: 11px; padding: 5px 9px; } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="tabs"></div>
+  <div id="caption"><h1 id="ttl"></h1><p id="dsc"></p><p class="tip">点上方标签切换 · 按 ← → 键切换 · 看中哪个，文字回复编号（如 A1）</p></div>
+</div>
+<script>
+/* === 渲染核心 + 形态生成器 === */
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1, cur = 0, T0 = performance.now();
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener('resize', resize); resize();
+
+/* 可复现随机 */
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const TAU = Math.PI * 2;
+
+/* 通用 3D 点云渲染：y 向上，绕 Y 轴慢转 */
+function draw3(pts, t, opt) {
+  opt = opt || {};
+  ctx.globalCompositeOperation = 'lighter';
+  const cx = W / 2, cy = H * 0.52, S = Math.min(W, H) * 0.40;
+  const ang = t * (opt.speed == null ? 0.22 : opt.speed), ca = Math.cos(ang), sa = Math.sin(ang);
+  for (const p of pts) {
+    const xr = p.x * ca - p.z * sa, zr = p.x * sa + p.z * ca;
+    const d = 2.6 / (2.6 + zr);
+    const px = cx + xr * S * d, py = cy - (p.y + (opt.lift || 0)) * S * d;
+    const r = Math.max(0.5, p.s * S * d * 0.012);
+    const a = Math.min(1, (p.a == null ? 1 : p.a) * d * 0.9);
+    ctx.fillStyle = `rgba(${p.c},${a})`;
+    ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+function bgFill(c1, c2) {
+  if (!c2) { ctx.fillStyle = c1; ctx.fillRect(0, 0, W, H); return; }
+  const g = ctx.createRadialGradient(W / 2, H * 0.45, 0, W / 2, H * 0.5, Math.max(W, H) * 0.75);
+  g.addColorStop(0, c1); g.addColorStop(1, c2); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+/* 星点背景（深色款共用） */
+function stars(n, seed, alpha) {
+  const r = rng(seed), out = [];
+  for (let i = 0; i < n; i++) out.push({ x: (r() - .5) * 2.2, y: (r() - .5) * 2.0, z: (r() - .5) * 1.4, s: 0.6 + r() * 1.6, c: '210,225,255', a: (alpha || 0.5) * (0.25 + r() * 0.75) });
+  return out;
+}
+function proj(x, y, z, ang) {
+  const ca = Math.cos(ang), sa = Math.sin(ang), xr = x * ca - z * sa, zr = x * sa + z * ca;
+  const d = 2.6 / (2.6 + zr), S = Math.min(W, H) * 0.40;
+  return [W / 2 + xr * S * d, H * 0.52 - y * S * d, d];
+}
+const radAt = y => ((0.85 - y) / 1.7) * 0.74;
+
+const SHAPES = [];
+
+/* ---------- A 星海系 ---------- */
+SHAPES.push({
+  id: 'A1', name: 'A1 · 星轨年轮树', desc: '一圈圈略微倾斜的星轨自下而上叠成锥形，星点沿轨道流动，像行星轨道也像年轮——一圈一年、一圈一段记忆。',
+  bg: ['#0b1026', '#03040a'], init() {
+    const r = rng(11), pts = stars(170, 12, .5);
+    for (let i = 0; i < 20; i++) {
+      const y = -0.82 + i * 0.086, rad = radAt(y) * 0.95, n = 80 + i * 4, tilt = (r() - .5) * .5;
+      for (let k = 0; k < n; k++) {
+        if (r() < .3) continue;
+        const th = r() * TAU;
+        pts.push({ x: Math.cos(th) * rad, y: y + Math.sin(th) * rad * tilt * .5, z: Math.sin(th) * rad, c: r() < .16 ? '255,242,206' : '230,194,120', s: r() < .12 ? 2.3 : .8 + r() * .8, a: .45 + r() * .5 });
+      }
+    }
+    pts.push({ x: 0, y: .93, z: 0, c: '255,245,220', s: 3.4, a: 1 }, { x: 0, y: .93, z: 0, c: '255,220,150', s: 7, a: .28 });
+    return { pts };
+  }, draw(o, t) { draw3(o.pts, t, { speed: .16 }); }
+});
+
+SHAPES.push({
+  id: 'A2', name: 'A2 · 星座连线树', desc: '20 多颗亮星作节点，细金线连成树形星图，树顶是北极星；点一颗星就是点亮一份心愿。可复用现有星图 / MBTI 资产。',
+  bg: ['#0a1024', '#02030a'], init() {
+    const ys = [-.74, -.52, -.30, -.08, .14, .36, .58], ns = [5, 5, 4, 4, 3, 2, 1], rows = [];
+    ys.forEach((y, i) => {
+      const rad = radAt(y) * 0.92, row = [];
+      for (let k = 0; k < ns[i]; k++) {
+        const x = ns[i] === 1 ? 0 : -rad + (k / (ns[i] - 1)) * rad * 2;
+        row.push({ x, y: y + Math.sin(k * 2.1 + i) * .035, ph: Math.random() * TAU, big: (i + k) % 3 === 0 });
+      }
+      rows.push(row);
+    });
+    return { rows, top: { x: 0, y: .86 } };
+  }, draw(o, t) {
+    const w = W / 2, h = H * 0.52, S = Math.min(W, H) * 0.40, sway = Math.sin(t * .35) * .03;
+    const P = p => [w + (p.x + sway * (p.y + 1)) * S, h - p.y * S];
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(217,178,95,.42)';
+    for (let i = 0; i < o.rows.length; i++) {
+      const row = o.rows[i];
+      ctx.beginPath();
+      row.forEach((p, k) => { const q = P(p); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); });
+      ctx.stroke();
+      if (i < o.rows.length - 1) {
+        const nx = o.rows[i + 1];
+        row.forEach((p, k) => { const q = P(p), r2 = P(nx[Math.min(nx.length - 1, k)]); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(r2[0], r2[1]); ctx.stroke(); });
+      } else { const q = P(row[0]), s = P(o.top); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(s[0], s[1]); ctx.stroke(); }
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    o.rows.flat().forEach(p => {
+      const q = P(p), al = .55 + .45 * Math.sin(t * 1.4 + p.ph), r = p.big ? 3.2 : 1.9;
+      ctx.fillStyle = `rgba(255,236,190,${.15 + .2 * al})`; ctx.beginPath(); ctx.arc(q[0], q[1], r * 3, 0, TAU); ctx.fill();
+      ctx.fillStyle = `rgba(255,246,224,${al})`; ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, TAU); ctx.fill();
+    });
+    const s = P(o.top);
+    ctx.strokeStyle = 'rgba(255,236,190,.75)'; ctx.lineWidth = 1.2;
+    const L = 16 + Math.sin(t * 2) * 3;
+    ctx.beginPath(); ctx.moveTo(s[0] - L, s[1]); ctx.lineTo(s[0] + L, s[1]); ctx.moveTo(s[0], s[1] - L); ctx.lineTo(s[0], s[1] + L); ctx.stroke();
+    ctx.fillStyle = '#fff8e8'; ctx.beginPath(); ctx.arc(s[0], s[1], 4, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+});
+
+SHAPES.push({
+  id: 'A3', name: 'A3 · 流星光轨树', desc: '上百条流星沿锥面弧线掠过，拖尾光迹勾勒出树的轮廓——静态像树，动起来是流星雨。',
+  bg: ['#0a1028', '#02030a'], init() {
+    const r = rng(33), ms = [], base = stars(130, 34, .4);
+    for (let i = 0; i < 150; i++) ms.push({ a0: r() * TAU, off: r(), sp: .16 + r() * .2, len: .05 + r() * .07, c: r() < .3 ? '255,238,200' : '170,208,255' });
+    return { ms, base };
+  }, draw(o, t) {
+    draw3(o.base, t, { speed: .05 });
+    const ang = t * .2; ctx.globalCompositeOperation = 'lighter';
+    for (const m of o.ms) {
+      const u = (t * m.sp + m.off) % 1, y1 = .82 - u * 1.58, y0 = .82 - Math.max(0, u - m.len) * 1.58;
+      const th = m.a0 + u * .7, rad1 = radAt(y1) * .96, rad0 = radAt(y0) * .96;
+      const p1 = proj(Math.cos(th) * rad1, y1, Math.sin(th) * rad1, ang);
+      const p0 = proj(Math.cos(th - .05) * rad0, y0, Math.sin(th - .05) * rad0, ang);
+      const al = Math.sin(u * Math.PI) * .85;
+      const g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+      g.addColorStop(0, `rgba(${m.c},0)`); g.addColorStop(1, `rgba(${m.c},${al})`);
+      ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+      ctx.fillStyle = `rgba(255,250,235,${al})`; ctx.beginPath(); ctx.arc(p1[0], p1[1], 1.6, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+});
+
+SHAPES.push({
+  id: 'A5', name: 'A5 · 烟花定格树', desc: '一朵朵烟花在夜空绽开、恰好拼成一棵树，火花缓缓闪烁——可直接联动站点现有烟花特效，点一下「烟花」就是一棵树。',
+  bg: ['#0c0a1e', '#020208'], init() {
+    const r = rng(55), pts = stars(140, 56, .45), cols = ['255,214,130', '255,168,196', '150,220,255', '255,246,220'];
+    for (let i = 0; i < 52; i++) {
+      const y = -.76 + r() * 1.5, rad = radAt(y) * (.35 + r() * .7), th = r() * TAU;
+      const cx = Math.cos(th) * rad, cz = Math.sin(th) * rad, col = cols[(r() * cols.length) | 0], n = 12 + ((r() * 14) | 0), sc = .06 + r() * .08;
+      for (let k = 0; k < n; k++) {
+        const a1 = r() * TAU, a2 = Math.acos(2 * r() - 1), d = sc * (.45 + r() * .75);
+        pts.push({ x: cx + Math.sin(a2) * Math.cos(a1) * d, y: y + Math.cos(a2) * d, z: cz + Math.sin(a2) * Math.sin(a1) * d, c: col, s: .9 + r() * 1.3, a: .55 + r() * .45, ph: r() * TAU });
+      }
+    }
+    return { pts };
+  }, draw(o, t) {
+    const ang = t * .14; ctx.globalCompositeOperation = 'lighter';
+    for (const p of o.pts) {
+      const q = proj(p.x, p.y, p.z, ang), tw = p.ph == null ? 1 : .45 + .55 * Math.abs(Math.sin(t * 1.3 + p.ph));
+      ctx.fillStyle = `rgba(${p.c},${(p.a == null ? 1 : p.a) * tw * .9})`;
+      ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(.5, p.s * q[2] * 1.6), 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+});
+
+SHAPES.push({
+  id: 'A6', name: 'A6 · 极光丝绸树', desc: '几条极光渐变飘带一圈圈缠成锥形，青绿过渡到淡金与紫，缓缓呼吸起伏。',
+  bg: ['#061420', '#02050a'], init() {
+    const r = rng(77), pts = stars(120, 78, .4), cols = ['110,235,205', '150,250,190', '225,215,140', '170,150,255'];
+    for (let b = 0; b < 4; b++) {
+      for (let i = 0; i < 300; i++) {
+        const u = i / 300, y = -.84 + u * 1.62, th = u * TAU * (1.9 + b * .22) + b * 1.7, w = Math.sin(u * 9 + b) * .05;
+        const rad = radAt(y) * (.92 + w);
+        pts.push({ x: Math.cos(th) * rad, y: y + Math.sin(u * 11 + b * 2) * .025, z: Math.sin(th) * rad, c: cols[(u * 3.99) | 0], s: 3.6 + r() * 2.6, a: .10 + r() * .10 });
+      }
+    }
+    return { pts };
+  }, draw(o, t) { draw3(o.pts, t, { speed: .12 }); }
+});
+/* ---------- B 书卷 / 纸感系 ---------- */
+SHAPES.push({
+  id: 'B1', name: 'B1 · 翻开的书长出星河', desc: '一本摊开的书上，粒子星河从书页中央升起、聚成一棵树——「书中自有星河」。书堆款的天然续作。',
+  bg: ['#0b1026', '#03040a'], init() {
+    const r = rng(101), pts = stars(120, 102, .4);
+    for (let i = 0; i < 1300; i++) { const y = -.15 + r() * 1.05, rad = ((.78 - y) / .93) * .48 * Math.sqrt(r()), th = r() * TAU; pts.push({ x: Math.cos(th) * rad, y, z: Math.sin(th) * rad * .55, c: r() < .25 ? '170,215,255' : '240,210,150', s: .7 + r() * 1.1, a: .4 + r() * .5 }); }
+    return { pts, motes: Array.from({ length: 30 }, () => ({ o: r(), sp: .08 + r() * .1, a: (r() - .5) * .5 })) };
+  }, draw(o, t) {
+    const cx = W / 2, cy = H * .5, S = Math.min(W, H) * .62, by = cy + S * .42;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of o.pts) { const q = proj(p.x, p.y * 1.0 - .05, p.z * 1.6, 0); ctx.fillStyle = `rgba(${p.c},${p.a})`; ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(.5, p.s * 1.3), 0, TAU); ctx.fill(); }
+    for (const m of o.motes) { const u = (t * m.sp + m.o) % 1, yy = -.15 + u * 1.0, xx = m.a * (1 - u * .6) + Math.sin(u * 7 + m.o * 9) * .05, q = proj(xx, yy, 0, 0); ctx.fillStyle = `rgba(255,240,200,${Math.sin(u * Math.PI) * .85})`; ctx.beginPath(); ctx.arc(q[0], q[1], 1.8, 0, TAU); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over';
+    const g = ctx.createRadialGradient(cx, by, 0, cx, by, S * .34); g.addColorStop(0, 'rgba(255,225,170,.32)'); g.addColorStop(1, 'rgba(255,225,170,0)');
+    ctx.fillStyle = g; ctx.fillRect(cx - S * .4, by - S * .36, S * .8, S * .72);
+    ctx.strokeStyle = 'rgba(226,196,140,.85)'; ctx.lineWidth = 1.4; ctx.fillStyle = 'rgba(16,22,40,.92)';
+    for (const d of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(cx, by + S * .03);
+      ctx.quadraticCurveTo(cx + d * S * .1, by - S * .06, cx + d * S * .24, by - S * .03);
+      ctx.lineTo(cx + d * S * .24, by + S * .07); ctx.quadraticCurveTo(cx + d * S * .1, by + S * .12, cx, by + S * .11);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(226,196,140,.25)'; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(cx + d * S * (.04 + k * .055), by + S * (.005 + k * .002)); ctx.lineTo(cx + d * S * (.14 + k * .045), by - S * (.018 - k * .004)); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(226,196,140,.85)';
+    }
+  }
+});
+
+SHAPES.push({
+  id: 'B2', name: 'B2 · 纸雕树', desc: '6 层镂空纸片叠成锥形，纸纹 + 旧金细边，素笺白底配朱红落款（你的风格 C）。每层可以放一句话或一个心愿。',
+  bg: ['#f7f2e7', '#e6dcc8'], init() { return {}; }, draw(o, t) {
+    const cx = W / 2, cy = H * .52, S = Math.min(W, H) * .72;
+    ctx.save(); ctx.globalAlpha = .5; ctx.fillStyle = '#c8452b'; ctx.beginPath(); ctx.ellipse(cx, cy - S * .62, S * .16, S * .16, 0, 0, TAU); ctx.fill(); ctx.restore();
+    for (let i = 5; i >= 0; i--) {
+      const yB = -0.62 + i * 0.235, w = radAt(yB) * S * 1.12, y = cy - yB * S, h = S * .27;
+      ctx.save(); ctx.shadowColor = 'rgba(70,52,26,.28)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+      ctx.fillStyle = i % 2 ? '#fbf7ee' : '#f1e9d8';
+      ctx.beginPath(); ctx.moveTo(cx, y - h); ctx.quadraticCurveTo(cx + w * .55, y - h * .1, cx + w, y);
+      ctx.quadraticCurveTo(cx + w * .5, y + h * .22, cx, y + h * .3); ctx.quadraticCurveTo(cx - w * .5, y + h * .22, cx - w, y);
+      ctx.quadraticCurveTo(cx - w * .55, y - h * .1, cx, y - h); ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = 'rgba(196,155,84,.75)'; ctx.lineWidth = 1.2; ctx.stroke();
+      const r = rng(200 + i);
+      for (let k = 0; k < 7; k++) { const qx = cx + (r() - .5) * w * 1.2, qy = y - h * .05 + r() * h * .18; ctx.fillStyle = i % 2 ? 'rgba(200,165,100,.55)' : 'rgba(200,165,100,.4)'; ctx.beginPath(); ctx.arc(qx, qy, 1.6 + r() * 1.4, 0, TAU); ctx.fill(); }
+    }
+    ctx.fillStyle = '#c8452b'; const ss = Math.min(W, H) * 0.045; ctx.fillRect(cx + S * .3, cy + S * .28, ss, ss);
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${ss * .62}px "Songti SC","STSong",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('雅', cx + S * .3 + ss / 2, cy + S * .28 + ss * .53);
+    ctx.fillStyle = 'rgba(60,48,30,.55)'; ctx.font = `${ss * .3}px "Songti SC","STSong",serif`; ctx.textAlign = 'left'; ctx.fillText('i雅俗共赏', cx - S * .42, cy + S * .32);
+  }
+});
+
+SHAPES.push({
+  id: 'B3', name: 'B3 · 文字树', desc: '把心愿短句、诗句按锥形排成一棵树（参考「诗歌圣诞树」），字句随呼吸点亮；可与站点现有星语库互通。',
+  bg: ['#0b1026', '#03040a'], init() { return {}; }, draw(o, t) {
+    const rows = ['愿你所念皆星河', '所行皆坦途', '平安喜乐', '万事胜意', '岁岁欢愉', '星河长明'];
+    const cx = W / 2, S = Math.min(W, H) * .7, baseY = H * .5 + S * .42, gap = S * .145;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    rows.forEach((s, i) => {
+      const k = i / (rows.length - 1), fs = S * (.088 - k * .026), y = baseY - i * gap;
+      const pulse = .62 + .38 * Math.sin(t * 1.2 - i * .7);
+      ctx.font = `600 ${fs}px "Songti SC","STSong",serif`;
+      ctx.shadowColor = 'rgba(217,178,95,.55)'; ctx.shadowBlur = 14;
+      ctx.fillStyle = i === rows.length - 1 ? `rgba(244,214,148,${pulse})` : `rgba(232,224,204,${0.55 + .35 * pulse})`;
+      ctx.fillText(s, cx, y);
+    });
+    ctx.shadowBlur = 0;
+    for (let i = 0; i < 24; i++) { const a = t * .2 + i * .9, rr = S * (.24 + (i % 4) * .12); ctx.fillStyle = `rgba(255,236,190,${.2 + .3 * Math.abs(Math.sin(t + i))})`; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rr, baseY - gap * 2.5 - Math.abs(Math.sin(a)) * S * .1 + (i % 3) * 20, 1.4, 0, TAU); ctx.fill(); }
+    const ss = Math.min(W, H) * 0.04; ctx.fillStyle = '#c8452b'; ctx.fillRect(cx + S * .28, baseY + S * .02, ss, ss);
+    ctx.fillStyle = '#fff'; ctx.font = `600 ${ss * .62}px "Songti SC","STSong",serif`; ctx.fillText('雅', cx + S * .28 + ss / 2, baseY + S * .02 + ss * .53);
+  }
+});
+/* ---------- C 中式 i雅俗共赏 ---------- */
+function seal(cx, cy, s, ch, rot) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(rot || 0);
+  ctx.fillStyle = '#c8452b'; ctx.beginPath(); ctx.roundRect(-s / 2, -s / 2, s, s, s * .14); ctx.fill();
+  ctx.fillStyle = '#fbf3e4'; ctx.font = `600 ${s * .62}px "Songti SC","STSong",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ch, 0, s * .04);
+  ctx.restore();
+}
+SHAPES.push({
+  id: 'C1', name: 'C1 · 朱砂印章树', desc: '一枚枚朱砂小印（星 / 愿 / 安 / 福 / 乐…）层层堆成树，素笺底 + 朱红，落款「i雅俗共赏」——品牌露出最强。',
+  bg: ['#f8f3e8', '#e7dcc7'], init() {
+    const r = rng(301);
+    return { rows: [['星', '愿', '安', '福', '乐', '宁'], ['喜', '悦', '明', '长', '暖'], ['瑞', '吉', '心', '光'], ['如', '意', '平'], ['岁', '欢'], ['愉'], ['星']].map((row, i) => row.map(ch => ({ ch, rot: (r() - .5) * .16 }))) };
+  }, draw(o, t) {
+    const cx = W / 2, cy = H * .52, S = Math.min(W, H) * .72, sz = S * .076, gap = .115;
+    for (let i = 0; i < o.rows.length; i++) {
+      const row = o.rows[i], y = cy + S * .34 - i * S * gap, n = row.length;
+      row.forEach((p, k) => {
+        const x = cx + (k - (n - 1) / 2) * sz * 1.22, bob = Math.sin(t * 1.1 + i * .6 + k * .4) * 2.5;
+        seal(x, y + bob, i === o.rows.length - 1 ? sz * 1.15 : sz, p.ch, p.rot);
+      });
+    }
+    ctx.fillStyle = 'rgba(70,54,34,.55)'; ctx.font = `${S * .026}px "Songti SC","STSong",serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('i雅俗共赏', cx - S * .43, cy + S * .37);
+    ctx.strokeStyle = 'rgba(196,155,84,.5)'; ctx.lineWidth = 1; for (let i = 0; i < 40; i++) { const r = rng(400 + i), x = cx + (r() - .5) * S * .95, y = cy - S * (.45 - r() * .85); ctx.beginPath(); ctx.arc(x, y, 1.2 + r() * 1.2, 0, TAU); ctx.fillStyle = 'rgba(196,155,84,.4)'; ctx.fill(); }
+  }
+});
+
+SHAPES.push({
+  id: 'C2', name: 'C2 · 纸鸢线稿树', desc: '细金线从树下牵起一只只线稿纸鸢，层叠成树锥，线上缀星点；右下朱砂印——呼应「无用之用」的纸鸢。',
+  bg: ['#0b1026', '#03040a'], init() {
+    const r = rng(321), ks = [];
+    for (let i = 0; i < 34; i++) { const y = -.5 + r() * 1.28, rad = radAt(y) * .88, side = r() < .5 ? -1 : 1, x = side * rad * (.35 + r() * .65); ks.push({ x, y, s: .045 + r() * .022, ph: r() * TAU, red: i === 6 }); }
+    return { ks, st: stars(110, 322, .35) };
+  }, draw(o, t) {
+    draw3(o.st, t, { speed: .04 });
+    const cx = W / 2, S = Math.min(W, H) * .66, ay = H * .52 + S * .44, by = H * .52;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const k of o.ks) {
+      const sw = Math.sin(t * .9 + k.ph) * 5, kx = cx + k.x * S + sw, ky = by - k.y * S, ks = k.s * S;
+      ctx.strokeStyle = 'rgba(217,178,95,.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + k.x * S * .12, ay); ctx.quadraticCurveTo(cx + k.x * S * .55 + sw * .4, (ay + ky) / 2 + ks, kx, ky); ctx.stroke();
+      ctx.strokeStyle = k.red ? 'rgba(232,120,96,.95)' : 'rgba(240,226,196,.82)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(kx, ky - ks); ctx.lineTo(kx + ks * .72, ky); ctx.lineTo(kx, ky + ks * 1.15); ctx.lineTo(kx - ks * .72, ky); ctx.closePath();
+      ctx.moveTo(kx, ky - ks); ctx.lineTo(kx, ky + ks * 1.15); ctx.moveTo(kx - ks * .72, ky); ctx.lineTo(kx + ks * .72, ky); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(kx, ky + ks * 1.15); ctx.quadraticCurveTo(kx + sw * 1.6, ky + ks * 2.3, kx - sw * 1.2, ky + ks * 3.1); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,238,200,.9)'; ctx.beginPath(); ctx.arc(kx, ky, 1.6, 0, TAU); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    seal(cx + S * .34, by + S * .38, S * .05, '雅', 0.04);
+    ctx.fillStyle = 'rgba(217,196,150,.6)'; ctx.font = `${S * .026}px "Songti SC","STSong",serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText('i雅俗共赏', cx - S * .43, by + S * .38);
+  }
+});
+
+SHAPES.push({
+  id: 'C3', name: 'C3 · 书法字树', desc: '「平安喜乐 / 星河长明 / 所愿皆成 / 圣诞快乐」由上而下写成一棵锥形树，墨蓝底米金字（风格 A）+ 朱砂印。',
+  bg: ['#0a1226', '#03050c'], init() { return {}; }, draw(o, t) {
+    const rows = ['平安喜乐', '星河长明', '所愿皆成', '岁岁欢愉', '圣诞快乐'];
+    const cx = W / 2, by = H * .52, S = Math.min(W, H) * .7;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    rows.forEach((s, i) => {
+      const fs = S * (.088 - i * .012), y = by + S * (.03 + (2 - i) * .135), arr = s.split('');
+      const total = arr.length * fs * 1.14;
+      arr.forEach((ch, k) => {
+        const a = .72 + .28 * Math.sin(t * 1.1 + i * .8 + k * .5);
+        ctx.font = `600 ${fs}px "Songti SC","STSong",serif`;
+        ctx.shadowColor = 'rgba(217,178,95,.5)'; ctx.shadowBlur = 12;
+        ctx.fillStyle = `rgba(228,204,152,${a})`;
+        ctx.fillText(ch, cx - total / 2 + fs * 1.14 * (k + .5), y);
+      });
+    });
+    ctx.shadowBlur = 0;
+    seal(cx + S * .33, by + S * .42, S * .045, '雅', .03);
+    ctx.fillStyle = 'rgba(217,196,150,.5)'; ctx.font = `${S * .024}px "Songti SC","STSong",serif`; ctx.textAlign = 'left'; ctx.fillText('i雅俗共赏', cx - S * .42, by + S * .42);
+  }
+});
+
+SHAPES.push({
+  id: 'C4', name: 'C4 · 水墨留白树', desc: '素笺底、水墨飞白写出锥形树，墨点散作星尘，远山淡墨一枚朱砂印——风格 C 的极简留白。',
+  bg: ['#fafaf7', '#efeae0'], init() {
+    const r = rng(441), dabs = [];
+    for (let i = 0; i < 900; i++) { const u = Math.pow(r(), .75), y = -.7 + u * 1.35, rad = ((.78 - y) / 1.48) * .62 * Math.pow(r(), .45), th = r() * TAU; dabs.push({ x: Math.cos(th) * rad, y, z: Math.sin(th) * rad, s: 1 + r() * 5, a: .06 + r() * .2 }); }
+    return { dabs };
+  }, draw(o, t) {
+    const cx = W / 2, by = H * .52, S = Math.min(W, H) * .7;
+    ctx.save(); ctx.fillStyle = 'rgba(200,69,43,.72)'; ctx.beginPath(); ctx.arc(cx + S * .27, by - S * .4, S * .062, 0, TAU); ctx.fill(); ctx.restore();
+    for (const p of o.dabs) {
+      const q = proj(p.x, p.y, p.z, .25 + Math.sin(t * .1) * .08), a = p.a * (.75 + .25 * Math.sin(t * .8 + p.x * 4));
+      ctx.fillStyle = `rgba(26,28,34,${a})`; ctx.beginPath(); ctx.ellipse(q[0], q[1], p.s * 1.5, p.s, p.x * 2, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(30,32,38,.6)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(cx, by + S * .3); ctx.quadraticCurveTo(cx + 4, by + S * .37, cx - 2, by + S * .43); ctx.stroke();
+    ctx.strokeStyle = 'rgba(30,32,38,.22)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(cx - S * .38, by + S * .44); ctx.quadraticCurveTo(cx, by + S * .46, cx + S * .38, by + S * .43); ctx.stroke();
+    seal(cx + S * .33, by + S * .42, S * .045, '雅', .02);
+  }
+});
+/* ---------- D 极简光影 ---------- */
+SHAPES.push({
+  id: 'D1', name: 'D1 · 旧金细线树', desc: '墨蓝底（#070b16）+ 旧金细线（#d9b25f）一圈圈盘成树，点缀米金亮星，像长曝光的光绘轨迹——风格 A 直接落地。',
+  bg: ['#0a1024', '#04060e'], init() {
+    const pts = stars(160, 501, .5), r = rng(502);
+    for (let h = 0; h < 7; h++) {
+      for (let i = 0; i < 260; i++) {
+        const u = i / 259, y = -.82 + u * 1.66, th = u * TAU * 2.4 + h * (TAU / 7), rad = radAt(y) * .96 + (r() - .5) * .01;
+        pts.push({ x: Math.cos(th) * rad, y: y + (r() - .5) * .012, z: Math.sin(th) * rad, c: r() < .22 ? '255,238,200' : '217,178,95', s: .9 + r() * .9, a: r() < .1 ? .95 : .42 + r() * .3 });
+      }
+    }
+    pts.push({ x: 0, y: .95, z: 0, c: '255,244,214', s: 3.6, a: 1 }, { x: 0, y: .95, z: 0, c: '255,220,150', s: 8, a: .25 });
+    return { pts };
+  }, draw(o, t) { draw3(o.pts, t, { speed: .2 }); }
+});
+
+SHAPES.push({
+  id: 'D2', name: 'D2 · 钻石线框树', desc: '整棵树是钻石切面线框（呼应现有树顶碎钻），层层八面体自下而上收窄，折射微光。',
+  bg: ['#0a1224', '#03050c'], init() { return { st: stars(140, 551, .45) }; }, draw(o, t) {
+    draw3(o.st, t, { speed: .05 });
+    const cx = W / 2, cy = H * .52, S = Math.min(W, H) * .66, n = 9;
+    ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+    for (let i = n - 1; i >= 0; i--) {
+      const k = i / (n - 1), y = -.72 + k * 1.48, w = (.62 - k * .52) * S, h = (.16 - k * .1) * S, yy = cy - y * S;
+      const rot = Math.sin(t * .8 + i) * .06 * w;
+      const P = { t: [cx, yy - h], r: [cx + w, yy + rot], b: [cx, yy + h], l: [cx - w, yy + rot] };
+      const al = .55 + .35 * Math.abs(Math.sin(t * 1.2 + i * .7));
+      for (const [a, b] of [['t', 'r'], ['r', 'b'], ['b', 'l'], ['l', 't'], ['t', 'b'], ['l', 'r']]) {
+        ctx.strokeStyle = `rgba(${a === 't' && b === 'b' || a === 'l' ? '200,228,255' : '255,238,205'},${al * .55})`;
+        ctx.lineWidth = a === 't' && b === 'b' || a === 'l' ? 1.1 : 1.4;
+        ctx.beginPath(); ctx.moveTo(P[a][0], P[a][1]); ctx.lineTo(P[b][0], P[b][1]); ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = 'rgba(255,244,214,.9)'; ctx.lineWidth = 1.4;
+    const sy = cy - .92 * S, L = S * .07 + Math.sin(t * 2) * 4;
+    for (let a = 0; a < 4; a++) { const an = a * Math.PI / 4 + t * .3; ctx.beginPath(); ctx.moveTo(cx, sy); ctx.lineTo(cx + Math.cos(an) * L, sy + Math.sin(an) * L); ctx.stroke(); }
+    ctx.fillStyle = '#fff8e8'; ctx.beginPath(); ctx.arc(cx, sy, 3.5, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+});
+
+/* ---------- UI 与主循环 ---------- */
+const tabsEl = document.getElementById('tabs'), ttlEl = document.getElementById('ttl'), dscEl = document.getElementById('dsc');
+let curO = null;
+SHAPES.forEach((s, i) => { const b = document.createElement('button'); b.textContent = s.id; b.onclick = () => pick(i); tabsEl.appendChild(b); });
+function pick(i) {
+  cur = i; T0 = performance.now(); const s = SHAPES[i]; curO = s.init();
+  [...tabsEl.children].forEach((b, k) => b.classList.toggle('on', k === i));
+  ttlEl.textContent = s.name; dscEl.textContent = s.desc;
+}
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') pick((cur + 1) % SHAPES.length);
+  if (e.key === 'ArrowLeft') pick((cur + SHAPES.length - 1) % SHAPES.length);
+});
+function frame(now) {
+  const t = (now - T0) / 1000, s = SHAPES[cur];
+  bgFill(s.bg[0], s.bg[1]);
+  ctx.save(); s.draw(curO, t); ctx.restore();
+  requestAnimationFrame(frame);
+}
+pick(0); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

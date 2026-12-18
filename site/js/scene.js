@@ -24,6 +24,7 @@ import {
 import { createStarEffects } from './effects.js';
 import { createHeartFeature } from './heart.js';
 import { createBookTree } from './books.js';
+import { createFormStage, FORM_SHAPES } from './formShapes.js';
 
 // 设备粒子档位（2026-12-17）：按核心数 / 设备内存 / 触屏综合判断，低端机减星点、关泛光
 function detectTier() {
@@ -82,6 +83,91 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
   camera.position.set(0, 7.2, 30.2);
   camera.lookAt(0, 2.45, 0);
 
+  // 手机比例自适应：桌面保持原构图；手机（竖屏 / 横屏）按安全区重算基准距离与视线高度，
+  // 让整棵树（树顶钻石到树脚）落在顶部标题与底部圆钮 / 页脚之间，不被裁切
+  const BASE_ZOOM = 30.2;
+  const BASE_LOOK_Y = 2.45;
+  const CAM_Y_RATIO = 7.2 / 30.2;
+  const fitCamera = new THREE.PerspectiveCamera(44, 1, 0.1, 220);
+  const fitVec = new THREE.Vector3();
+  const FIT_POINTS = [];
+  for (const h of [0, 0.12, 0.24, 0.36, 0.48, 0.6, 0.72, 0.84]) {
+    const r = (1 - h) * TREE_BASE_R + 0.45;
+    const y = TREE_BASE_Y + h * TREE_HEIGHT;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) FIT_POINTS.push(new THREE.Vector3(dx * r, y, dz * r));
+  }
+  FIT_POINTS.push(new THREE.Vector3(0, TREE_BASE_Y + TREE_HEIGHT + 0.85, 0)); // 树顶钻石
+  FIT_POINTS.push(new THREE.Vector3(0, TREE_BASE_Y - 0.35, 0)); // 树脚
+
+  function fitBounds(z, lookY, W, H) {
+    fitCamera.aspect = W / H;
+    fitCamera.position.set(0, CAM_Y_RATIO * z, z);
+    fitCamera.lookAt(0, lookY, 0);
+    fitCamera.updateProjectionMatrix();
+    fitCamera.updateMatrixWorld();
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of FIT_POINTS) {
+      fitVec.copy(p).project(fitCamera);
+      const x = (fitVec.x * 0.5 + 0.5) * W;
+      const y = (-fitVec.y * 0.5 + 0.5) * H;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  function computeFraming() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+    const compact = W <= 720 || H <= 500 || (coarse && Math.min(W, H) <= 500);
+    if (!compact) return { baseZoom: BASE_ZOOM, lookY: BASE_LOOK_Y, compact: false };
+    const landscape = W > H;
+    const padX = Math.max(14, W * 0.08);
+    const topSafe = Math.min(H * 0.26, 104); // 顶部标题 / 右上按钮
+    const bottomSafe = landscape ? 64 : Math.min(H * 0.34, 142); // 底部圆钮 + 页脚
+    const availW = W - padX * 2;
+    const availH = H - topSafe - bottomSafe;
+    const targetCenterY = topSafe + availH / 2;
+    let lookY = BASE_LOOK_Y;
+    let baseZoom = BASE_ZOOM;
+    for (let iter = 0; iter < 3; iter++) {
+      // 二分求缩放：投影包围盒同时放进可用宽高
+      let lo = 12, hi = 90;
+      for (let i = 0; i < 22; i++) {
+        const mid = (lo + hi) / 2;
+        const b = fitBounds(mid, lookY, W, H);
+        const fits = (b.maxY - b.minY) <= availH && (b.maxX - b.minX) <= availW;
+        if (fits) hi = mid; else lo = mid;
+      }
+      baseZoom = hi;
+      // 垂直居中到安全区：lookY 越大，画面整体越往下移
+      const b = fitBounds(baseZoom, lookY, W, H);
+      const centerY = (b.minY + b.maxY) / 2;
+      const dy = targetCenterY - centerY;
+      const dist = Math.sqrt(1 + CAM_Y_RATIO * CAM_Y_RATIO) * baseZoom;
+      const worldPerPx = (2 * dist * Math.tan((44 * Math.PI) / 360)) / H;
+      lookY += dy * worldPerPx;
+    }
+    return { baseZoom, lookY, compact: true };
+  }
+
+  let framing = { baseZoom: BASE_ZOOM, lookY: BASE_LOOK_Y, compact: false };
+  let zoomMin = 15, zoomMax = 40;
+  function applyFraming(initial = false) {
+    const prev = framing;
+    const rel = initial ? 1 : ctrl.targetZoom / prev.baseZoom;
+    framing = computeFraming();
+    zoomMin = 15;
+    zoomMax = framing.compact ? Math.max(40, Math.round(framing.baseZoom * 1.6)) : 40;
+    // 保持用户当前缩放相对基准的比例（首次进入为 1）
+    const target = Math.max(zoomMin, Math.min(zoomMax, framing.baseZoom * rel));
+    ctrl.targetZoom = target;
+    ctrl.zoom = target;
+    console.info('[星河圣诞树] 构图', framing.compact ? `手机 ${window.innerWidth}×${window.innerHeight}` : '桌面', `基准距离 ${framing.baseZoom.toFixed(1)}`, `视线高度 ${framing.lookY.toFixed(2)}`);
+  }
+
   // 画质控制器：统一管理原生 DPR 上限、标准 / 超清档、动态分辨率
   const quality = createQuality({ tier: TIER_NAME, cap: TIER.dpr });
   const renderer = new THREE.WebGLRenderer({
@@ -120,6 +206,10 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
   const diamondSnow = createFallingDiamonds(scene, quality);
   const heart = createHeartFeature(scene, quality);
   const bookTree = createBookTree(root, scene, starTex, camera);
+  // 14 款纸感 / 星海 / 中式 / 光影形态：Canvas 2D 逐帧画到贴图上，挂在相机前的全屏平面
+  // （相机必须进入场景图，其子节点才会参与渲染）
+  scene.add(camera);
+  const formStage = createFormStage(camera);
   const dpr = quality.dpr;
 
   // 1. 脚下浩瀚螺旋银河涟漪星海（38000 颗细沙，慢慢旋转绽开）
@@ -195,9 +285,29 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
   let wishAnchors = [];
   let wishSprites = [];
 
-  // 确定性地把第 idx 颗心愿星分布在树身不同高度与角度
-  function wishAnchor(idx) {
+  // 从某种形态的星点里按黄金分割确定性取一点（心愿星优先落在这套形态自己的星上）
+  function sampleShapePoint(arr, idx) {
+    const frac = (idx * 0.6180339887 + 0.31) % 1;
+    const i = Math.min(TREE_COUNT - 1, Math.floor(frac * TREE_COUNT));
+    return new THREE.Vector3(arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]);
+  }
+
+  // 确定性地把第 idx 颗心愿星落到当前形态上（每种形态都有自己的落点，切换时重算并平滑移动）
+  function wishAnchor(shapeKey, idx) {
     const t = 0.14 + ((idx * 0.6180339) % 1) * 0.72;
+    if (shapeKey === 'book') {
+      // 书堆圣诞树：按书堆外轮廓的圆锥面落点（比星沙锥略矮、略外扩）
+      const bt = 0.2 + ((idx * 0.6180339) % 1) * 0.62;
+      const angle = idx * 2.39996 + 0.9;
+      const r = 0.55 + 4.35 * Math.pow(1 - bt, 1.05) + 0.55;
+      return {
+        t: 0.06,
+        pos: new THREE.Vector3(Math.cos(angle) * r, TREE_BASE_Y + bt * 14.2, Math.sin(angle) * r),
+      };
+    }
+    if (shapeKey !== 'tree' && shapes[shapeKey]) {
+      return { t: 0.06, pos: sampleShapePoint(shapes[shapeKey], idx) };
+    }
     const angle = idx * 2.39996 + 0.6;
     const r = (1 - t) * TREE_BASE_R + 0.52;
     return {
@@ -219,7 +329,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     wishAnchors = [];
     wishSprites = [];
     items.forEach((_, idx) => {
-      const { t, pos } = wishAnchor(idx);
+      const { t, pos } = wishAnchor(activeShape, idx);
       const mat = new THREE.SpriteMaterial({
         map: wishGlowTex, color: 0xb0e2ff, transparent: true,
         blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95,
@@ -234,7 +344,9 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
       const from = isNew
         ? pos.clone().add(new THREE.Vector3(7.6 + idx * 0.8, 8.8 + idx * 0.5, 3.6))
         : null;
-      wishAnchors.push({ t, pos, sprite: sp, wishIndex: idx, arrived: !isNew, flyT: 0, flash: 0, from });
+      wishAnchors.push({
+        t, pos, target: pos.clone(), sprite: sp, wishIndex: idx, arrived: !isNew, flyT: 0, flash: 0, from,
+      });
     });
     prevWishCount = items.length;
   }
@@ -319,18 +431,26 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
 
   function setShape(key) {
     const isBook = key === 'book';
-    if (!isBook && !shapes[key]) return;
+    const isForm = !!FORM_SHAPES[key];
+    if (!isBook && !isForm && !shapes[key]) return;
     activeShape = key;
     bookTree.setActive(isBook);
-    treePoints.visible = !isBook;
-    if (!isBook) targetPos = shapes[key];
+    formStage.setActive(isForm ? key : null);
+    treePoints.visible = !isBook && !isForm;
+    if (!isBook && !isForm) targetPos = shapes[key];
     const isTree = key === 'tree';
     ribbon1.mesh.visible = isTree;
     ribbon2.mesh.visible = isTree;
     veil.group.visible = isTree;
     polaris.group.visible = isTree;
     apexEnabled = isTree;
-    wishGroup.visible = isTree;
+    // 心愿星在所有形态都保留：切换后重算每颗星的目标落点，由 animate 平滑移过去
+    wishGroup.visible = true;
+    wishAnchors.forEach((a) => {
+      const next = wishAnchor(key, a.wishIndex);
+      a.target.copy(next.pos);
+      a.t = next.t;
+    });
     if (!isTree && introTime < LEAD_END) {
       introTime = LEAD_END + 1.5;
       treeMat.uniforms.uGrow.value = 1;
@@ -348,6 +468,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     beat: 0, bass: 0, mid: 0, treble: 0,
     pulse: 0, // 音乐拍点冲击（0~1.3，按帧指数衰减），驱动全画面韵律互动
   };
+  applyFraming(true); // 手机竖屏 / 横屏按安全区自适应构图，桌面保持 30.2
 
   // 音乐韵律事件：强弱拍冲击、星海涟漪、乐句烟花（由音乐引擎在拍点调用）
   let rippleT = 9;
@@ -380,6 +501,8 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     composer.setSize(window.innerWidth, window.innerHeight);
     quality.sync();
     syncRibbonResolution();
+    applyFraming();
+    if (formStage.active) formStage.resize();
   });
 
   // 心愿星投影到屏幕坐标（供 DOM 标签跟随 / 点击命中）
@@ -394,7 +517,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
         index: a.wishIndex,
         x: (projVec.x * 0.5 + 0.5) * window.innerWidth,
         y: (-projVec.y * 0.5 + 0.5) * window.innerHeight,
-        visible: activeShape === 'tree' && a.arrived && a.sprite.scale.x > 0.25 && projVec.z < 1,
+        visible: a.arrived && a.sprite.scale.x > 0.25 && projVec.z < 1,
       };
     });
   }
@@ -489,8 +612,8 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     root.rotation.set(ctrl.rotX, ctrl.rotY, 0);
     seaPoints.rotation.y = elapsed * 0.045;
     camera.position.z = ctrl.zoom - ctrl.pulse * 0.28;
-    camera.position.y = 7.2 * (ctrl.zoom / 30.2);
-    camera.lookAt(0, 2.45, 0);
+    camera.position.y = CAM_Y_RATIO * ctrl.zoom;
+    camera.lookAt(0, framing.lookY, 0);
 
     invRootQuat.copy(root.quaternion).invert();
     polaris.update(elapsed, starOpacity, starScale, invRootQuat, camera.quaternion, rhythm);
@@ -505,6 +628,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     // 新点亮的星语先由侧上方划一道流星弧线落到星位，再闪一下点亮（减少动态效果时直接出现）
     wishAnchors.forEach((a, idx) => {
       const sp = a.sprite;
+      a.pos.lerp(a.target, Math.min(1, dt * 3.6)); // 与星沙同速平滑切到新形态的落点
       const shouldShow = grow >= a.t;
       const pulse = 1.0 + 0.12 * Math.sin(elapsed * 2.2 + idx * 1.7) + rhythm * 0.18 + ctrl.pulse * 0.12;
       let goal = shouldShow ? 1.05 * pulse : 0.001;
@@ -542,6 +666,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     effects.updateTransients(dt, elapsed);
     heart.update(dt, elapsed, rhythm);
     bookTree.update(dt, elapsed, rhythm, ctrl.pulse);
+    formStage.draw(dt, ctrl);
     composer.render();
     // 帧时监控：卡顿自动降分辨率、稳定后慢慢回升（跳过开场着色器编译抖动）
     if (elapsed > 2) quality.reportFrame(dt * 1000);
@@ -561,6 +686,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
   }
 
   return {
+    __debug: () => ({ activeShape, treeVisible: treePoints.visible, form: formStage.active, stage: formStage, scene, camera, root }),
     setTheme, setShape, replayIntro, setWishes, onBeat,
     getWishScreenPositions, hitTestWish,
     pickBook,
@@ -579,5 +705,7 @@ export function createStarlightScene(container, onWishClick, hooks = {}) {
     },
     resetHeart: () => { heart.reset(); },
     ctrl,
+    get zoomMin() { return zoomMin; },
+    get zoomMax() { return zoomMax; },
   };
 }

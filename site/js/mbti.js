@@ -25,7 +25,7 @@ export const MBTI_TYPES = [
       '#f1e8ff', '#8f72f2', '#2c1b6b', '#ece3ff', '#e4d8ff'),
     funcs: [
       ['Ni', '内倾直觉 · 先看见形状，再走进夜里'],
-      ['Te', '外倾思考 · 把星海拆成落地的坐标'],
+      ['Te', '外倾思考 · 把星河拆成落地的坐标'],
       ['Fi', '内倾情感 · 不声张，却自有引力'],
       ['Se', '外倾感觉 · 偶尔抬头，接住此刻的光'],
     ],
@@ -48,7 +48,7 @@ export const MBTI_TYPES = [
   },
   {
     code: 'ENTJ', group: 'analyst', name: '指挥官', en: 'Commander',
-    arc: '星海领航', motto: '看见终点，就把路铺到脚下', tagline: 'COMMAND THE CONSTELLATIONS',
+    arc: '星河领航', motto: '看见终点，就把路铺到脚下', tagline: 'COMMAND THE CONSTELLATIONS',
     star: 'SIRIUS · RA 06h45m09s · DEC −16°43′', to: '',
     palette: p('#0b0520', '#080418', '#2a1052', '#04020b', '#d3a5ff', 'rgba(200, 140, 255, 0.60)',
       ['#f7efff', '#e0c2ff', '#c996ff', '#ae74ff', '#ffe8c4', '#e8cfff', '#bd8cff'],
@@ -115,7 +115,7 @@ export const MBTI_TYPES = [
       ['#f5fff0', '#d3f8c4', '#b6f0a8', '#90e285', '#ffe9b8', '#e3ffd6', '#f7e0a3'],
       '#e9ffdf', '#86d98a', '#245c35', '#d9fbcd', '#fff0c4'),
     funcs: [
-      ['Fe', '外倾情感 · 天生读得懂星海里的情绪'],
+      ['Fe', '外倾情感 · 天生读得懂星河里的情绪'],
       ['Ni', '内倾直觉 · 看见每个人要走的方向'],
       ['Se', '外倾感觉 · 把鼓励变成看得见的行动'],
       ['Ti', '内倾思考 · 偶尔退后一步，安静校准'],

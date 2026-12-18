@@ -32,9 +32,9 @@
 
 ### B 平台验证与提交（需登录；扫码 / 验证码 / 最终提交由用户本人完成）
 
-- [ ] **B1 Google Search Console**：网址前缀资源 `https://starlight.chesterlee.cn/`，HTML 文件验证（文件放 `site/`，不可删）→ 提交 sitemap → 首页请求编入索引
-- [ ] **B2 Bing Webmaster Tools**：从 GSC 导入或文件验证 → 确认 sitemap `Success`（IndexNow key 已生成并实测推送 HTTP 202）
-- [ ] **B3 百度搜索资源平台**：站点验证（HTML 文件，不可删）→ 普通收录 API token 写入 `.env.local` 的 `BAIDU_TOKEN` → 推送首页；sitemap 配额为 0 时记待办
+- [x] **B1 Google Search Console**：网址前缀资源 `https://starlight.chesterlee.cn/`，HTML 文件 `site/googlea44ee5290e2471a0.html`（已上线、不可删）→ 验证通过 → 站点地图 `/sitemap.xml` **提交成功（已发现 1 个网址）** → 网址检查复核：**「网址已收录到 Google · 网页已编入索引」**（2026-12-17）
+- [x] **B2 Bing Webmaster Tools**：用户点 **Import**（从 GSC 导入）成功，站点 `starlight.chesterlee.cn` 已加入；Sitemaps 页 `https://starlight.chesterlee.cn/sitemap.xml` 状态 **Success，已发现 1 个网址**（2026-12-18）；IndexNow key 已生成、校验文件 HTTP 200 且内容一致、推送 HTTP 202
+- [x] **B3 百度搜索资源平台**：站点 `https://starlight.chesterlee.cn/` 添加并验证通过（`site/baidu_verify_codeva-1SPAyR4g4C.html`，已上线、不可删）；普通收录 API token 已写入 `.env.local` 的 `BAIDU_TOKEN`；**API 推送成功 `{"remain":9,"success":1}`**（2026-12-17）；站点领域选了「工具服务及在线查询 / 生活服务」；sitemap 提交待配额（新站常见 0）
 
 ### C 监测（每周一次，约 10 分钟）
 
@@ -62,6 +62,6 @@
 | A4 | seo_check / ping_search 脚本 + IndexNow key | ✅ 完成 | 2026-12-17 |
 | A5 | 部署 + 线上全 PASS（0 失败 / 0 提醒） | ✅ 完成 | 2026-12-17 |
 | 2 | IndexNow 主动推送（HTTP 202） | ✅ 完成 | 2026-12-17 |
-| B1 | Google Search Console | 待登录 | — |
-| B2 | Bing Webmaster | 待登录 | — |
-| B3 | 百度搜索资源平台 | 待登录 | — |
+| B1 | Google Search Console（验证 ✓ sitemap 成功 ✓ 请求编入索引） | ✅ 完成 | 2026-12-17 |
+| B2 | Bing Webmaster（导入 ✓ sitemap Success ✓ IndexNow 202 ✓） | ✅ 完成 | 2026-12-18 |
+| B3 | 百度搜索资源平台（验证 ✓ + API 推送 success 1） | ✅ 完成 | 2026-12-17 |
