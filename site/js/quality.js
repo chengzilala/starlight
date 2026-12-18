@@ -8,7 +8,7 @@ const CEILING = { high: 3.2, mid: 2.4, low: 1.6 };
 export function createQuality({ tier = 'high', cap = 2 } = {}) {
   const listeners = new Set();
   const uniforms = new Set();
-  let mode = 'standard';
+  let mode = 'ultra';
   try {
     const saved = localStorage.getItem(STORE_KEY);
     if (saved === 'standard' || saved === 'ultra') mode = saved;

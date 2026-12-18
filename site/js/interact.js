@@ -714,7 +714,7 @@ $('posterFormatGroup').addEventListener('click', (e) => {
 
 // 画质档：标准（原生像素）/ 超清（1.35× 超采样）；卡顿会自动降分辨率保帧率
 function syncQualityUI() {
-  const mode = app.quality?.mode || 'standard';
+  const mode = app.quality?.mode || 'ultra';
   document.querySelectorAll('#qualityGroup .pill').forEach((b) => {
     const on = b.dataset.quality === mode;
     b.classList.toggle('active', on);

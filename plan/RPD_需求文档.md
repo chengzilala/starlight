@@ -280,12 +280,12 @@
 - [x] P0 像素比：新增 `site/js/quality.js` 统一管理像素比上限（高档 3× / 中档 2× / 低档 1×，原全部压到 2×）、标准 / 超清档、动态分辨率、DPR 变化监听；`scene.js` / `veil.js` / `heart.js` / `effects.js` 全部点精灵材质 `uPixelRatio` 改由 `quality.register()` 同步，浏览器缩放 / 跨屏 DPR 变化 / resize 即时生效
 - [x] P1 抗锯齿与色深：`antialias:false`，合成器 `OutputPass` 之后接 `SMAAPass` + 新增 `site/js/dither.js`（`DitherPass`，±0.5/255 IGN 抖动去深黑天空暗部色带）；银丝改用新增 `site/js/ribbon.js`（屏幕空间三角带 + 距离场 1px 羽化，线宽锁定 CSS 像素，保留生长 / 变色 / 脉冲）
 - [x] P2 星点与钻石：`shaders.js` 树沙 / 星海改为「硬核（按 `gl_PointSize` 解析抗锯齿）+ 柔晕」分层，亮点钻保留十字星芒；树顶新增 `site/js/diamond.js`（八面体切面几何，法线光照 + 菲涅尔高光，随北极星绽放，切到书堆形态自动隐藏）
-- [x] P3 性能与画质档：去掉 `preserveDrawingBuffer:true`，海报 / 短视频导出前 `app.renderSync()` 同步渲染一帧再读回；新增 `site/js/bloom.js`（`LightBloomPass`：亮度阈值预筛 + 半分辨率三级模糊，替代 5 级 UnrealBloom）；`quality.js` 帧时动态降分辨率（标准 0.7×~1×；超清下限为原生 1×，不会比标准糊；降档后帧时无改善则识别为显示器 / 浏览器限帧，回退并暂停试探）；控制台新增「画质」：标准（原生像素）/ 超清（1.35× 超采样），记在 `localStorage`
+- [x] P3 性能与画质档：去掉 `preserveDrawingBuffer:true`，海报 / 短视频导出前 `app.renderSync()` 同步渲染一帧再读回；新增 `site/js/bloom.js`（`LightBloomPass`：亮度阈值预筛 + 半分辨率三级模糊，替代 5 级 UnrealBloom）；`quality.js` 帧时动态降分辨率（标准 0.7×~1×；超清下限为原生 1×，不会比标准糊；降档后帧时无改善则识别为显示器 / 浏览器限帧，回退并暂停试探）；控制台新增「画质」：标准（原生像素）/ 超清（1.35× 超采样），**默认超清**（用户 2026-12-18 指定），选择记在 `localStorage`
 - [x] 实测（本机 Chrome 159 真实窗口 CDP，1440×675@2x，M1）：标准档 2880×1350 原生像素 59.3fps（p50 17.0ms / p95 19.5ms）；超清档动态收敛稳定 56.6fps；控制台 0 报错；海报导出回归 toast「海报已生成（4:5），正在下载 ⎙」正常；截图目检星点颗粒、银丝边缘更锐利
 - [x] 限帧识别复测：本机电量 15% 触发 Chrome 省电 30fps 上限（空白页 rAF 亦为 30fps），此时标准 / 超清分别稳定在 2880×1350 / 3888×1822 原生与超采样分辨率，不再被动态降级
 - [ ] 中 / 低粒子档与真机 iOS / Android 未复测
 - [x] 文档回灌：`README.md`、`笔记.md`、本文件 v0.22
-- [ ] 线上站点同步（待用户确认后部署）
+- [x] 线上站点同步（2026-12-18 用户确认「上线」，rsync 后核对 6 个核心文件线上与本地同尺寸、线上 Chrome 0 报错）
 
 ### 阶段 9 · 分享短视频（2026-12-17 v0.9）
 - [x] 新增 `site/js/video.js`：1080×1920 竖屏合成（题字 / 名字 / 祝福 / 署名 / 场景卡）+ `captureStream` + `MediaRecorder` 录制（优先 MP4，回退 WebM），21 秒脚本复用自动巡演场景能力
