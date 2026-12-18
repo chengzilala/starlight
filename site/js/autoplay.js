@@ -24,8 +24,9 @@ export function createAutoPlay({ steps = [], onState, music }) {
   function onGesture(e) {
     if (!active || musicByAuto || music.isOn()) return;
     const t = e.target;
-    // 点这几个按钮时不补开音乐：避免「想关音乐/停巡演」反而把音乐打开
-    if (t && t.closest && t.closest('#autoBtn, #autoDockBtn, #musicBtn, .file-btn')) return;
+    // 点这几个按钮时不补开音乐：避免「想关音乐/停巡演」反而把音乐打开，
+    // 也避免和「点曲目切歌」并发抢着起播（旧曲先响、新曲又起，听着就乱）
+    if (t && t.closest && t.closest('#autoBtn, #autoDockBtn, #musicBtn, .file-btn, #songGroup')) return;
     if (e.type === 'keydown' && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
     bootMusic();
   }

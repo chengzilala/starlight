@@ -844,7 +844,10 @@ const musicEngine = createMusicEngine({
   },
 });
 
+let playSeq = 0; // 每次切歌 / 停播递增：快速连点时只有最后一次请求能生效
+
 function stopAllAudio() {
+  playSeq++;
   musicEngine.stop();
   if (audioEl) audioEl.pause();
   audioMode = 'off';
@@ -852,15 +855,23 @@ function stopAllAudio() {
   syncMusicUI();
 }
 
-async function startSynthSong(songId, { waitMs = 0 } = {}) {
+// 切到某一首内置曲目：返回 'ok' | 'stale'（被更新的一次点击取代）| 'fail'（音频没能启动）
+async function startSynthSong(songId, { waitMs = 0, toast = false } = {}) {
+  const seq = ++playSeq;
   currentSong = songId;
   lastSource = songId;
   if (audioEl) audioEl.pause();
   const ok = await musicEngine.start(songId, { waitMs });
-  if (!ok) { syncMusicUI(); return false; }
+  if (seq !== playSeq) return 'stale';
+  if (!ok) {
+    audioMode = 'off';
+    syncMusicUI();
+    return 'fail';
+  }
   audioMode = songId;
   syncMusicUI();
-  return true;
+  if (toast) showToast(MUSIC_TOAST[songId]);
+  return 'ok';
 }
 
 const MUSIC_TOAST = {
@@ -871,9 +882,10 @@ const MUSIC_TOAST = {
 
 async function startMusic({ waitMs = 0 } = {}) {
   if (audioMode !== 'off') return true;
-  const running = await ensureAudioCtx(waitMs);
-  if (!running) return false;
   if (lastSource === 'file' && audioEl) {
+    const running = await ensureAudioCtx(waitMs);
+    if (!running) return false;
+    playSeq++;
     musicEngine.stop();
     audioMode = 'file';
     await audioEl.play();
@@ -882,10 +894,7 @@ async function startMusic({ waitMs = 0 } = {}) {
     return true;
   }
   const songId = SONGS[lastSource] ? lastSource : currentSong;
-  const ok = await startSynthSong(songId);
-  if (!ok) return false;
-  showToast(MUSIC_TOAST[songId]);
-  return true;
+  return (await startSynthSong(songId, { waitMs, toast: true })) === 'ok';
 }
 
 // 自动巡演进场先尝试开音乐；若浏览器策略拦截，则在其后首次点击 / 按键时自动补开（无提示）
@@ -899,28 +908,21 @@ $('musicBtn').addEventListener('click', async () => {
   await startMusic();
 });
 
+// 点曲目 = 「点哪首就只放哪首」：正在放别的歌就立刻切过去；音乐原本关着也顺手打开
 $('songGroup').addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-song]');
   if (!btn || !SONGS[btn.dataset.song]) return;
   const songId = btn.dataset.song;
-  currentSong = songId;
-  lastSource = songId;
-  if (audioMode !== 'off') {
-    const running = await ensureAudioCtx();
-    if (running) {
-      if (audioEl) audioEl.pause();
-      const ok = await startSynthSong(songId);
-      if (ok) { showToast(MUSIC_TOAST[songId]); return; }
-    }
-  }
-  syncMusicUI();
-  showToast(`已选择：${SONGS[songId].name}（${SONGS[songId].sub}）`);
+  if (audioMode === songId && musicEngine.isPlaying()) return; // 正在放的就是这首，不打断
+  const res = await startSynthSong(songId, { toast: true });
+  if (res === 'fail') showToast(`已选择：${SONGS[songId].name}（${SONGS[songId].sub}）`);
 });
 
 $('musicFileInput').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   await ensureAudioCtx();
+  playSeq++;
   musicEngine.stop();
   if (audioEl) { audioEl.pause(); URL.revokeObjectURL(audioEl.src); }
   audioEl = new Audio(URL.createObjectURL(file));
@@ -1134,8 +1136,8 @@ const videoRecorder = createVideoRecorder({
       // 录制统一用内置曲目（欢乐颂 / 八音盒）的音轨，保证配乐能一并录进视频
       const songId = SONGS[lastSource] ? lastSource : (SONGS[currentSong] ? currentSong : DEFAULT_SONG);
       if (audioMode === 'off' || audioMode !== songId) {
-        const ok = await startSynthSong(songId);
-        if (!ok) return [];
+        const res = await startSynthSong(songId);
+        if (res !== 'ok') return [];
       }
       return musicEngine.attachRecorder();
     },
